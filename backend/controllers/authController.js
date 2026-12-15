@@ -1,0 +1,163 @@
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+
+const COOKIE_NAME = "auth_token";
+const TOKEN_TTL = process.env.JWT_EXPIRES_IN || "1d";
+
+const getTokenLifetimeMs = () => {
+  const match = /^([1-9]\d*)(s|m|h|d)$/.exec(TOKEN_TTL);
+  if (!match) {
+    throw new Error("JWT_EXPIRES_IN must be a positive number followed by s, m, h, or d.");
+  }
+
+  const unitsInMs = {
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+  };
+  const lifetime = Number(match[1]) * unitsInMs[match[2]];
+
+  if (!Number.isSafeInteger(lifetime)) {
+    throw new Error("JWT_EXPIRES_IN is too large.");
+  }
+
+  return lifetime;
+};
+
+const getCookieOptions = ({ includeMaxAge = true } = {}) => {
+  const isProduction = process.env.NODE_ENV === "production";
+
+  const options = {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    path: "/",
+  };
+
+  if (includeMaxAge) {
+    options.maxAge = getTokenLifetimeMs();
+  }
+
+  return options;
+};
+
+const getJwtSecret = () => {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error("JWT_SECRET must be set to a value of at least 32 characters.");
+  }
+
+  return process.env.JWT_SECRET;
+};
+
+const createToken = (user) =>
+  jwt.sign({}, getJwtSecret(), {
+    subject: user._id.toString(),
+    expiresIn: TOKEN_TTL,
+  });
+
+const publicUser = (user) => ({
+  id: user._id.toString(),
+  name: user.name,
+  email: user.email,
+});
+
+exports.register = async (req, res) => {
+  const { name, email, password } = req.body || {};
+  const normalizedName = typeof name === "string" ? name.trim() : "";
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
+  if (!normalizedName || !normalizedEmail || typeof password !== "string" || !password) {
+    return res.status(400).json({
+      success: false,
+      message: "Name, email, and password are required.",
+    });
+  }
+
+  if (
+    normalizedName.length > 100 ||
+    normalizedEmail.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+    Buffer.byteLength(password, "utf8") < 8 ||
+    Buffer.byteLength(password, "utf8") > 72
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Enter a valid name, email, and password (8-72 bytes).",
+    });
+  }
+
+  getJwtSecret();
+  getTokenLifetimeMs();
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  try {
+    const user = await User.create({
+      name: normalizedName,
+      email: normalizedEmail,
+      password: passwordHash,
+    });
+    const token = createToken(user);
+
+    res.cookie(COOKIE_NAME, token, getCookieOptions());
+    return res.status(201).json({
+      success: true,
+      data: { user: publicUser(user) },
+    });
+  } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists.",
+      });
+    }
+
+    throw error;
+  }
+};
+
+exports.login = async (req, res) => {
+  const { email, password } = req.body || {};
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
+  if (!normalizedEmail || typeof password !== "string" || !password) {
+    return res.status(400).json({
+      success: false,
+      message: "Email and password are required.",
+    });
+  }
+
+  getJwtSecret();
+  getTokenLifetimeMs();
+  const user = await User.findOne({ email: normalizedEmail }).select("+password");
+  if (!user || !(await bcrypt.compare(password, user.password))) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid email or password.",
+    });
+  }
+
+  const token = createToken(user);
+  res.cookie(COOKIE_NAME, token, getCookieOptions());
+  return res.status(200).json({
+    success: true,
+    data: { user: publicUser(user) },
+  });
+};
+
+exports.logout = (req, res) => {
+  const clearOptions = getCookieOptions({ includeMaxAge: false });
+  res.clearCookie(COOKIE_NAME, clearOptions);
+  return res.status(200).json({
+    success: true,
+    message: "Logged out successfully.",
+  });
+};
+
+exports.me = (req, res) => {
+  res.status(200).json({
+    success: true,
+    data: { user: publicUser(req.user) },
+  });
+};
