@@ -1,5 +1,20 @@
 const TodoItem = require("../models/TodoItem");
 
+const handleError = (res, error) => {
+  if (error && error.name === "CastError") {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid todo ID.",
+    });
+  }
+
+  console.error(error);
+  return res.status(500).json({
+    success: false,
+    message: "Internal server error.",
+  });
+};
+
 exports.createTodoItem = async (req, res) => {
   try {
     const { task, date } = req.body;
@@ -14,6 +29,7 @@ exports.createTodoItem = async (req, res) => {
     const todoItem = await TodoItem.create({
       task,
       date,
+      user: req.user._id,
     });
 
     res.status(201).json({
@@ -22,16 +38,15 @@ exports.createTodoItem = async (req, res) => {
       data: todoItem,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
 exports.getTodoItem = async (req, res) => {
   try {
-    const todoItems = await TodoItem.find().sort({ createdAt: -1 });
+    const todoItems = await TodoItem.find({ user: req.user._id }).sort({
+      createdAt: -1,
+    });
 
     res.status(200).json({
       success: true,
@@ -39,17 +54,14 @@ exports.getTodoItem = async (req, res) => {
       data: todoItems,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
 exports.deleteTodoItem = async (req, res) => {
   try {
     const { id } = req.params;
-    const todoItem = await TodoItem.findById(id);
+    const todoItem = await TodoItem.findOne({ _id: id, user: req.user._id });
 
     if (!todoItem) {
       return res.status(404).json({
@@ -58,17 +70,14 @@ exports.deleteTodoItem = async (req, res) => {
       });
     }
 
-    await TodoItem.findByIdAndDelete(id);
+    await TodoItem.findOneAndDelete({ _id: id, user: req.user._id });
 
     res.status(200).json({
       success: true,
       message: "Todo deleted successfully.",
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
@@ -84,8 +93,8 @@ exports.updateTodoItem = async (req, res) => {
       });
     }
 
-    const todoItem = await TodoItem.findByIdAndUpdate(
-      id,
+    const todoItem = await TodoItem.findOneAndUpdate(
+      { _id: id, user: req.user._id },
       {
         task,
         date,
@@ -109,17 +118,14 @@ exports.updateTodoItem = async (req, res) => {
       data: todoItem,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };
 
 exports.markCompleted = async (req, res) => {
   try {
     const { id } = req.params;
-    const todoItem = await TodoItem.findById(id);
+    const todoItem = await TodoItem.findOne({ _id: id, user: req.user._id });
 
     if (!todoItem) {
       return res.status(404).json({
@@ -139,9 +145,6 @@ exports.markCompleted = async (req, res) => {
       data: todoItem,
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    handleError(res, error);
   }
 };

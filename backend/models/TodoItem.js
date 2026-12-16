@@ -1,6 +1,12 @@
 const mongoose = require("mongoose");
 
 const todoItemSchema = new mongoose.Schema({
+  user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true,
+    index: true,
+  },
   task: {
     type: String,
     required: true,
@@ -13,10 +19,8 @@ const todoItemSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
-  createdAt: {
-    type: Date,
-    default: Date.now,
-  },
+}, {
+  timestamps: true,
 });
 
 module.exports = mongoose.model("TodoItem", todoItemSchema);
