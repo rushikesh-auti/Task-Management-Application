@@ -1,8 +1,11 @@
-const API_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api/todo";
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api/todo"
+).replace(/\/todo\/?$/, "");
+
+const API_URL = `${API_BASE_URL}/todo`;
 
 export const getItemsFromServer = async () => {
-  const response = await fetch(API_URL);
+  const response = await fetch(API_URL, { credentials: "include" });
 
   if (!response.ok) {
     throw new Error("Failed to fetch todos.");
@@ -15,6 +18,7 @@ export const getItemsFromServer = async () => {
 export const addItemToServer = async (task, date) => {
   const response = await fetch(API_URL, {
     method: "POST",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
     },
@@ -35,6 +39,7 @@ export const addItemToServer = async (task, date) => {
 export const updateItemOnServer = async (id, task, date) => {
   const response = await fetch(`${API_URL}/${id}`, {
     method: "PUT",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
     },
@@ -55,6 +60,7 @@ export const updateItemOnServer = async (id, task, date) => {
 export const markItemCompletedOnServer = async (id) => {
   const response = await fetch(`${API_URL}/${id}/completed`, {
     method: "PUT",
+    credentials: "include",
   });
 
   if (!response.ok) {
@@ -68,6 +74,7 @@ export const markItemCompletedOnServer = async (id) => {
 export const deleteItemFromServer = async (id) => {
   const response = await fetch(`${API_URL}/${id}`, {
     method: "DELETE",
+    credentials: "include",
   });
 
   if (!response.ok) {
