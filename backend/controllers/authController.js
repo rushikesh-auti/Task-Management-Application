@@ -52,7 +52,7 @@ const getJwtSecret = () => {
 };
 
 const createToken = (user) =>
-  jwt.sign({}, getJwtSecret(), {
+  jwt.sign({ tokenVersion: user.tokenVersion || 0 }, getJwtSecret(), {
     subject: user._id.toString(),
     expiresIn: TOKEN_TTL,
   });
@@ -146,7 +146,36 @@ exports.login = async (req, res) => {
   });
 };
 
-exports.logout = (req, res) => {
+exports.logout = async (req, res) => {
+  const token = req.cookies && req.cookies[COOKIE_NAME];
+
+  if (token) {
+    let payload;
+    try {
+      payload = jwt.verify(token, getJwtSecret());
+    } catch (error) {
+      if (!(error instanceof jwt.JsonWebTokenError || error instanceof jwt.TokenExpiredError)) {
+        throw error;
+      }
+    }
+
+    const tokenVersion =
+      payload && Number.isSafeInteger(payload.tokenVersion)
+        ? payload.tokenVersion
+        : 0;
+    if (
+      payload &&
+      typeof payload === "object" &&
+      typeof payload.sub === "string" &&
+      tokenVersion >= 0
+    ) {
+      await User.updateOne(
+        { _id: payload.sub, tokenVersion },
+        { $inc: { tokenVersion: 1 } },
+      );
+    }
+  }
+
   const clearOptions = getCookieOptions({ includeMaxAge: false });
   res.clearCookie(COOKIE_NAME, clearOptions);
   return res.status(200).json({
