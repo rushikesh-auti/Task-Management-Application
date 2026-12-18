@@ -39,7 +39,15 @@ module.exports = async (req, res, next) => {
   }
 
   const user = await User.findById(payload.sub);
-  if (!user) {
+  const tokenVersion = payload.tokenVersion === undefined ? 0 : payload.tokenVersion;
+  if (!Number.isSafeInteger(tokenVersion) || tokenVersion < 0) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired authentication token.",
+    });
+  }
+
+  if (!user || tokenVersion !== (user.tokenVersion || 0)) {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired authentication token.",
