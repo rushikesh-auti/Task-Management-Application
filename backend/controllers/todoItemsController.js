@@ -1,10 +1,44 @@
 const TodoItem = require("../models/TodoItem");
+const MAX_TASK_LENGTH = 500;
+
+const validateTodoInput = (body) => {
+  const { task, date } = body || {};
+
+  if (typeof task !== "string" || !task.trim()) {
+    return { error: "Task must be a non-empty string." };
+  }
+
+  const normalizedTask = task.trim();
+  if (normalizedTask.length > MAX_TASK_LENGTH) {
+    return { error: `Task must be ${MAX_TASK_LENGTH} characters or fewer.` };
+  }
+
+  if (typeof date !== "string" || !date.trim() || !Number.isFinite(Date.parse(date))) {
+    return { error: "A valid date is required." };
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const parsedDate = new Date(date);
+    if (parsedDate.toISOString().slice(0, 10) !== date) {
+      return { error: "A valid date is required." };
+    }
+  }
+
+  return { task: normalizedTask, date };
+};
 
 const handleError = (res, error) => {
   if (error && error.name === "CastError") {
     return res.status(400).json({
       success: false,
-      message: "Invalid todo ID.",
+      message: error.path === "date" ? "A valid date is required." : "Invalid todo ID.",
+    });
+  }
+
+  if (error && error.name === "ValidationError") {
+    return res.status(400).json({
+      success: false,
+      message: error.message,
     });
   }
 
@@ -17,18 +51,17 @@ const handleError = (res, error) => {
 
 exports.createTodoItem = async (req, res) => {
   try {
-    const { task, date } = req.body;
-
-    if (!task || !date) {
+    const input = validateTodoInput(req.body);
+    if (input.error) {
       return res.status(400).json({
         success: false,
-        message: "Task and date are required.",
+        message: input.error,
       });
     }
 
     const todoItem = await TodoItem.create({
-      task,
-      date,
+      task: input.task,
+      date: input.date,
       user: req.user._id,
     });
 
@@ -84,20 +117,19 @@ exports.deleteTodoItem = async (req, res) => {
 exports.updateTodoItem = async (req, res) => {
   try {
     const { id } = req.params;
-    const { task, date } = req.body;
-
-    if (!task || !date) {
+    const input = validateTodoInput(req.body);
+    if (input.error) {
       return res.status(400).json({
         success: false,
-        message: "Task and date are required.",
+        message: input.error,
       });
     }
 
     const todoItem = await TodoItem.findOneAndUpdate(
       { _id: id, user: req.user._id },
       {
-        task,
-        date,
+        task: input.task,
+        date: input.date,
       },
       {
         new: true,

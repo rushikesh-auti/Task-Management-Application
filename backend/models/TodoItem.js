@@ -10,6 +10,9 @@ const todoItemSchema = new mongoose.Schema({
   task: {
     type: String,
     required: true,
+    trim: true,
+    minlength: 1,
+    maxlength: 500,
   },
   date: {
     type: Date,
