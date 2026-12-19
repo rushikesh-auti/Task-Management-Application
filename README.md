@@ -31,6 +31,7 @@ Task Management Web Application is a full-stack productivity application develop
 - Responsive and mobile-friendly UI
 - RESTful API integration
 - MongoDB database integration
+- Personal user accounts with cookie-based authentication
 - Modern UI built with Tailwind CSS
 - Persistent data storage
 
@@ -160,7 +161,20 @@ Create a `.env` file
 ```env
 PORT=5000
 MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=replace_with_a_random_secret_at_least_32_characters_long
+JWT_EXPIRES_IN=1d
+FRONTEND_ORIGIN=http://localhost:5173
 ```
+
+For production, set `NODE_ENV=production`, use a strong unique `JWT_SECRET`, and
+set `FRONTEND_ORIGIN` to the deployed frontend origin. The production auth cookie
+uses `Secure` and `SameSite=None` so the Vercel frontend can call the API; keep
+the frontend origin restricted to trusted sites. `CORS_ORIGINS` may be used for
+additional comma-separated trusted origins. Some browsers block or partition
+third-party cookies, which can prevent session restoration when the frontend
+and API are on different sites. For reliable persistence, serve the API through
+a same-site custom domain or reverse proxy and test `/api/auth/me` in the
+browsers you support; application code cannot override browser cookie policy.
 
 Start backend server
 
@@ -208,11 +222,20 @@ http://localhost:5173
 
 | Method | Endpoint | Description |
 |---------|----------|-------------|
+| POST | `/api/auth/register` | Register and sign in a user |
+| POST | `/api/auth/login` | Sign in |
+| POST | `/api/auth/logout` | Sign out |
+| GET | `/api/auth/me` | Retrieve the signed-in user |
 | GET | `/api/todo` | Retrieve all tasks |
 | POST | `/api/todo` | Create a new task |
 | PUT | `/api/todo/:id` | Update an existing task |
 | PUT | `/api/todo/:id/completed` | Toggle task completion status |
 | DELETE | `/api/todo/:id` | Delete a task |
+
+All `/api/todo` endpoints require the authentication cookie and only access
+tasks owned by the signed-in user. Existing tasks without an owner are not
+visible to user accounts; assign them deliberately through a migration if they
+need to be retained.
 
 ---
 
@@ -245,8 +268,6 @@ http://localhost:5173
 
 ##  Future Enhancements
 
-- User Authentication (JWT)
-- User Accounts
 - Task Categories
 - Task Priority Levels
 - Search Tasks

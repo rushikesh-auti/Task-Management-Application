@@ -1,0 +1,319 @@
+const assert = require("node:assert/strict");
+const {
+  after,
+  before,
+  test,
+} = require("node:test");
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
+const request = require("supertest");
+
+process.env.JWT_SECRET = "test-secret-with-more-than-thirty-two-characters";
+
+const app = require("../app");
+const TodoItem = require("../models/TodoItem");
+const User = require("../models/User");
+
+let users = [];
+let todos = [];
+const originalUserMethods = {
+  create: User.create,
+  findOne: User.findOne,
+  findById: User.findById,
+  updateOne: User.updateOne,
+};
+const originalTodoMethods = {
+  create: TodoItem.create,
+  find: TodoItem.find,
+  findOne: TodoItem.findOne,
+  findOneAndDelete: TodoItem.findOneAndDelete,
+  findOneAndUpdate: TodoItem.findOneAndUpdate,
+};
+const originalTodoSave = TodoItem.prototype.save;
+
+before(async () => {
+  User.create = async (data) => {
+    if (users.some((user) => user.email === data.email)) {
+      const error = new Error("Duplicate email");
+      error.code = 11000;
+      throw error;
+    }
+
+    const user = new User(data);
+    users.push(user);
+    return user;
+  };
+  User.findOne = (query) => ({
+    select: async () => users.find((user) => user.email === query.email) || null,
+  });
+  User.findById = async (id) =>
+    users.find((user) => user._id.toString() === id.toString()) || null;
+  User.updateOne = async (query, update) => {
+    const user = users.find((item) =>
+      item._id.toString() === query._id.toString() &&
+      item.tokenVersion === query.tokenVersion
+    );
+    if (user) {
+      user.tokenVersion += update.$inc.tokenVersion;
+    }
+    return { matchedCount: user ? 1 : 0 };
+  };
+
+  TodoItem.create = async (data) => {
+    const todo = new TodoItem(data);
+    todos.push(todo);
+    return todo;
+  };
+  TodoItem.find = (query) => ({
+    sort: async () => todos.filter((todo) => todo.user.toString() === query.user.toString()),
+  });
+  TodoItem.findOne = async (query) =>
+    todos.find((todo) =>
+      todo._id.toString() === query._id.toString() &&
+      todo.user.toString() === query.user.toString()
+    ) || null;
+  TodoItem.findOneAndDelete = async (query) => {
+    const index = todos.findIndex((todo) =>
+      todo._id.toString() === query._id.toString() &&
+      todo.user.toString() === query.user.toString()
+    );
+    return index === -1 ? null : todos.splice(index, 1)[0];
+  };
+  TodoItem.findOneAndUpdate = async (query, update) => {
+    const todo = todos.find((item) =>
+      item._id.toString() === query._id.toString() &&
+      item.user.toString() === query.user.toString()
+    );
+    if (todo) {
+      Object.assign(todo, update);
+    }
+    return todo || null;
+  };
+  TodoItem.prototype.save = async function save() {
+    return this;
+  };
+});
+
+after(async () => {
+  Object.assign(User, originalUserMethods);
+  Object.assign(TodoItem, originalTodoMethods);
+  TodoItem.prototype.save = originalTodoSave;
+});
+
+const register = (agent, overrides = {}) =>
+  agent.post("/api/auth/register").send({
+    name: "Test User",
+    email: "test@example.com",
+    password: "secure-password-123",
+    ...overrides,
+  });
+
+test("registration validates input, normalizes email, and stores only a password hash", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+
+  const missingFields = await agent.post("/api/auth/register").send({});
+  assert.equal(missingFields.status, 400);
+
+  const response = await register(agent, { email: "  TEST@example.com " });
+  assert.equal(response.status, 201);
+  assert.equal(response.body.data.user.email, "test@example.com");
+  assert.equal("password" in response.body.data.user, false);
+  assert.match(response.headers["set-cookie"][0], /HttpOnly/i);
+
+  const user = users.find((item) => item.email === "test@example.com");
+  assert.notEqual(user.password, "secure-password-123");
+  assert.equal(await bcrypt.compare("secure-password-123", user.password), true);
+
+  const duplicate = await register(request.agent(app));
+  assert.equal(duplicate.status, 409);
+});
+
+test("login and current-user endpoint reject invalid credentials and expired tokens", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+  assert.equal((await agent.get("/api/auth/me")).status, 200);
+
+  const invalidLogin = await request(app)
+    .post("/api/auth/login")
+    .send({ email: "test@example.com", password: "incorrect-password" });
+  assert.equal(invalidLogin.status, 401);
+
+  const loginAgent = request.agent(app);
+  const validLogin = await loginAgent
+    .post("/api/auth/login")
+    .send({ email: "TEST@example.com", password: "secure-password-123" });
+  assert.equal(validLogin.status, 200);
+  assert.match(validLogin.headers["set-cookie"][0], /HttpOnly/i);
+
+  const currentUser = await loginAgent.get("/api/auth/me");
+  assert.equal(currentUser.status, 200);
+  assert.equal(currentUser.body.data.user.email, "test@example.com");
+  assert.equal("password" in currentUser.body.data.user, false);
+
+  const unauthenticated = await request(app).get("/api/auth/me");
+  assert.equal(unauthenticated.status, 401);
+
+  const expiredToken = jwt.sign(
+    {},
+    process.env.JWT_SECRET,
+    { subject: users[0]._id.toString(), expiresIn: -1 }
+  );
+  const expired = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", `auth_token=${expiredToken}`);
+  assert.equal(expired.status, 401);
+});
+
+test("task reads and mutations are isolated to the authenticated user", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  const otherUser = request.agent(app);
+  await register(owner, { email: "owner@example.com" });
+  await register(otherUser, { email: "other@example.com" });
+
+  const created = await owner
+    .post("/api/todo")
+    .send({ task: "Private task", date: "2026-12-01" });
+  assert.equal(created.status, 201);
+  const todoId = created.body.data._id;
+
+  const otherUsersTodos = await otherUser.get("/api/todo");
+  assert.equal(otherUsersTodos.status, 200);
+  assert.equal(otherUsersTodos.body.count, 0);
+
+  const unauthenticatedTodos = await request(app).get("/api/todo");
+  assert.equal(unauthenticatedTodos.status, 401);
+
+  const forbiddenUpdate = await otherUser
+    .put(`/api/todo/${todoId}`)
+    .send({ task: "Changed", date: "2026-12-02" });
+  assert.equal(forbiddenUpdate.status, 404);
+
+  const forbiddenDelete = await otherUser.delete(`/api/todo/${todoId}`);
+  assert.equal(forbiddenDelete.status, 404);
+
+  const ownerTodos = await owner.get("/api/todo");
+  assert.equal(ownerTodos.body.count, 1);
+
+  const updated = await owner
+    .put(`/api/todo/${todoId}`)
+    .send({ task: "Updated task", date: "2026-12-02" });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.data.task, "Updated task");
+
+  const forbiddenCompletion = await otherUser.put(`/api/todo/${todoId}/completed`);
+  assert.equal(forbiddenCompletion.status, 404);
+
+  const completed = await owner.put(`/api/todo/${todoId}/completed`);
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.completed, true);
+
+  const deleted = await owner.delete(`/api/todo/${todoId}`);
+  assert.equal(deleted.status, 200);
+  assert.equal((await owner.get("/api/todo")).body.count, 0);
+});
+
+test("production auth cookies are Secure and cross-site compatible; disallowed origins are blocked", async () => {
+  users = [];
+  todos = [];
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+
+  try {
+    const response = await register(request.agent(app), {
+      email: "production@example.com",
+    });
+    const cookie = response.headers["set-cookie"][0];
+    assert.match(cookie, /HttpOnly/i);
+    assert.match(cookie, /Secure/i);
+    assert.match(cookie, /SameSite=None/i);
+  } finally {
+    if (previousNodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
+  }
+
+  const rejectedOrigin = await request(app)
+    .post("/api/auth/login")
+    .set("Origin", "https://untrusted.example")
+    .send({ email: "test@example.com", password: "secure-password-123" });
+  assert.equal(rejectedOrigin.status, 403);
+});
+
+test("task creation and updates reject invalid text and dates", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+
+  const whitespaceTask = await agent
+    .post("/api/todo")
+    .send({ task: "   ", date: "2026-12-01" });
+  assert.equal(whitespaceTask.status, 400);
+
+  const longTask = await agent
+    .post("/api/todo")
+    .send({ task: "x".repeat(501), date: "2026-12-01" });
+  assert.equal(longTask.status, 400);
+
+  const invalidDate = await agent
+    .post("/api/todo")
+    .send({ task: "Valid task", date: "2026-02-30" });
+  assert.equal(invalidDate.status, 400);
+  assert.equal(invalidDate.body.message, "A valid date is required.");
+
+  const created = await agent
+    .post("/api/todo")
+    .send({ task: "Valid task", date: "2026-12-01" });
+  const invalidUpdate = await agent
+    .put(`/api/todo/${created.body.data._id}`)
+    .send({ task: "Updated task", date: "2026-02-30" });
+  assert.equal(invalidUpdate.status, 400);
+  assert.equal(invalidUpdate.body.message, "A valid date is required.");
+});
+
+test("logout clears the cookie and revokes the copied token", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+
+  const legacyToken = jwt.sign(
+    {},
+    process.env.JWT_SECRET,
+    { subject: users[0]._id.toString(), expiresIn: "1h" }
+  );
+  const legacyLogout = await request(app)
+    .post("/api/auth/logout")
+    .set("Cookie", `auth_token=${legacyToken}`)
+    .send({});
+  assert.equal(legacyLogout.status, 200);
+
+  const legacyReplay = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", `auth_token=${legacyToken}`);
+  assert.equal(legacyReplay.status, 401);
+
+  const newSession = request.agent(app);
+  const newLogin = await newSession
+    .post("/api/auth/login")
+    .send({ email: "test@example.com", password: "secure-password-123" });
+  assert.equal(newLogin.status, 200);
+  const newAuthCookie = newLogin.headers["set-cookie"][0].split(";")[0];
+
+  const response = await newSession.post("/api/auth/logout").send({});
+  assert.equal(response.status, 200);
+  assert.match(response.headers["set-cookie"][0], /auth_token=;/);
+
+  const replayedToken = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", newAuthCookie);
+  assert.equal(replayedToken.status, 401);
+});
