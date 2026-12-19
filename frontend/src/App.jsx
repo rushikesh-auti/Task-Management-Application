@@ -21,13 +21,37 @@ function App() {
   const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [logoutError, setLogoutError] = useState("");
+  const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0);
+  const [itemsLoadAttempt, setItemsLoadAttempt] = useState(0);
+  const [isLoadingItems, setIsLoadingItems] = useState(false);
+  const [itemsError, setItemsError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [retryAction, setRetryAction] = useState(null);
 
   useEffect(() => {
+    let active = true;
     getCurrentUser()
-      .then(setUser)
-      .catch((error) => setSessionError(error.message))
-      .finally(() => setIsCheckingSession(false));
-  }, []);
+      .then((currentUser) => {
+        if (active) {
+          setUser(currentUser);
+          if (currentUser) {
+            setTodoItems([]);
+            setItemsError("");
+            setIsLoadingItems(true);
+          }
+        }
+      })
+      .catch((error) => {
+        if (active) setSessionError(error.message);
+      })
+      .finally(() => {
+        if (active) setIsCheckingSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [sessionCheckAttempt]);
 
   useEffect(() => {
     if (!user) {
@@ -41,18 +65,53 @@ function App() {
           setTodoItems(items);
         }
       })
-      .catch((error) => console.error(error));
+      .catch((error) => {
+        if (!active) return;
+        if (error.status === 401) {
+          setTodoItems([]);
+          setUser(null);
+          return;
+        }
+        setItemsError(error.message);
+      })
+      .finally(() => {
+        if (active) setIsLoadingItems(false);
+      });
 
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, itemsLoadAttempt]);
+
+  const runTaskAction = async (action) => {
+    setActionError("");
+    try {
+      await action();
+      setRetryAction(null);
+      return true;
+    } catch (error) {
+      setActionError(error.message || "The task could not be saved.");
+      setRetryAction(() => action);
+      return false;
+    }
+  };
+
+  const handleAuthenticated = (authenticatedUser) => {
+    setTodoItems([]);
+    setItemsError("");
+    setActionError("");
+    setIsLoadingItems(true);
+    setUser(authenticatedUser);
+  };
 
   const handleLogout = async () => {
     setLogoutError("");
     try {
       await logout();
       setTodoItems([]);
+      setIsLoadingItems(false);
+      setActionError("");
+      setRetryAction(null);
       setUser(null);
     } catch (error) {
       console.error(error);
@@ -61,47 +120,35 @@ function App() {
   };
 
   const handleNewItem = async (task, date) => {
-    try {
+    return runTaskAction(async () => {
       const item = await addItemToServer(task, date);
-
       setTodoItems((prev) => [...prev, item]);
-    } catch (error) {
-      console.error(error);
-    }
+    });
   };
 
   const handleDeleteItem = async (id) => {
-    try {
+    return runTaskAction(async () => {
       await deleteItemFromServer(id);
-
       setTodoItems((prev) => prev.filter((item) => item.id !== id));
-    } catch (error) {
-      console.error(error);
-    }
+    });
   };
 
   const handleMarkCompleted = async (id) => {
-    try {
+    return runTaskAction(async () => {
       const updatedItem = await markItemCompletedOnServer(id);
-
       setTodoItems((prev) =>
         prev.map((item) => (item.id === id ? updatedItem : item)),
       );
-    } catch (error) {
-      console.error(error);
-    }
+    });
   };
 
   const handleUpdateItem = async (id, task, date) => {
-    try {
+    return runTaskAction(async () => {
       const updatedItem = await updateItemOnServer(id, task, date);
-
       setTodoItems((prev) =>
         prev.map((item) => (item.id === id ? updatedItem : item)),
       );
-    } catch (error) {
-      console.error(error);
-    }
+    });
   };
 
   const totalTasks = todoItems.length;
@@ -124,13 +171,35 @@ function App() {
   if (sessionError) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-center text-red-600">
-        Authentication service error: {sessionError}
+        <div>
+          <p role="alert">Could not check your session: {sessionError}</p>
+          <div className="mt-4 flex justify-center gap-3">
+            <button
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-white"
+              onClick={() => {
+                setSessionError("");
+                setIsCheckingSession(true);
+                setSessionCheckAttempt((attempt) => attempt + 1);
+              }}
+              type="button"
+            >
+              Retry
+            </button>
+            <button
+              className="rounded-lg border border-slate-300 px-4 py-2 text-slate-700"
+              onClick={() => setSessionError("")}
+              type="button"
+            >
+              Continue to sign in
+            </button>
+          </div>
+        </div>
       </main>
     );
   }
 
   if (!user) {
-    return <AuthForm onAuthenticated={setUser} />;
+    return <AuthForm onAuthenticated={handleAuthenticated} />;
   }
 
   return (
@@ -153,6 +222,20 @@ function App() {
             {logoutError}
           </p>
         )}
+        {actionError && (
+          <p className="mb-4 text-right text-sm text-red-600" role="alert">
+            {actionError}{" "}
+            {retryAction && (
+              <button
+                className="font-semibold underline"
+                onClick={() => runTaskAction(retryAction)}
+                type="button"
+              >
+                Retry
+              </button>
+            )}
+          </p>
+        )}
 
         <section className="mb-8 grid grid-cols-3 gap-3 sm:gap-4">
           <StatCard title="Total" value={totalTasks} />
@@ -165,6 +248,25 @@ function App() {
         <AddTodo onNewItem={handleNewItem} />
 
         <div className="mt-8">
+          {itemsError && (
+            <p className="mb-4 text-sm text-red-600" role="alert">
+              Could not load tasks: {itemsError}{" "}
+              <button
+                className="font-semibold underline"
+                onClick={() => {
+                  setItemsError("");
+                  setIsLoadingItems(true);
+                  setItemsLoadAttempt((attempt) => attempt + 1);
+                }}
+                type="button"
+              >
+                Retry
+              </button>
+            </p>
+          )}
+          {isLoadingItems && (
+            <p className="mb-4 text-sm text-slate-600">Loading tasks...</p>
+          )}
           <WelcomeMessage todoItems={todoItems} />
 
           <TodoItems

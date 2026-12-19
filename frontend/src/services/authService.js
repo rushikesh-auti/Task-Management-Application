@@ -33,7 +33,9 @@ const request = async (path, options = {}) => {
   }
 
   if (!response.ok) {
-    throw new Error(result.message || "Authentication request failed.");
+    const error = new Error(result.message || "Authentication request failed.");
+    error.status = response.status;
+    throw error;
   }
 
   return result.data;
@@ -44,10 +46,7 @@ export const getCurrentUser = async () => {
     const result = await request("/me");
     return result.user;
   } catch (error) {
-    if (
-      error.message === "Authentication required." ||
-      error.message === "Invalid or expired authentication token."
-    ) {
+    if (error.status === 401) {
       return null;
     }
 
