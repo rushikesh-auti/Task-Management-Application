@@ -23,8 +23,8 @@ function TodoItem({
   const handleSave = async () => {
     if (!task.trim() || !date) return;
 
-    await onUpdateClick(id, task, date);
-    setIsEditing(false);
+    const succeeded = await onUpdateClick(id, task, date);
+    if (succeeded) setIsEditing(false);
   };
 
   const handleCancel = () => {
@@ -40,6 +40,7 @@ function TodoItem({
           <input
             type="text"
             value={task}
+            maxLength={500}
             onChange={(e) => setTask(e.target.value)}
             className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
           />

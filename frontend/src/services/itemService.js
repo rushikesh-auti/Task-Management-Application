@@ -4,14 +4,31 @@ export const API_BASE_URL = (
 
 const API_URL = `${API_BASE_URL}/todo`;
 
-export const getItemsFromServer = async () => {
-  const response = await fetch(API_URL, { credentials: "include" });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch todos.");
+const parseResponse = async (response, fallbackMessage) => {
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    if (!response.ok) {
+      const error = new Error(fallbackMessage);
+      error.status = response.status;
+      throw error;
+    }
+    throw new Error("The task service returned an invalid response.");
   }
 
-  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result.message || fallbackMessage);
+    error.status = response.status;
+    throw error;
+  }
+
+  return result;
+};
+
+export const getItemsFromServer = async () => {
+  const response = await fetch(API_URL, { credentials: "include" });
+  const result = await parseResponse(response, "Failed to fetch tasks.");
   return result.data.map(mapServerItemToLocalItem);
 };
 
@@ -28,11 +45,7 @@ export const addItemToServer = async (task, date) => {
     }),
   });
 
-  if (!response.ok) {
-    throw new Error("Failed to create todo.");
-  }
-
-  const result = await response.json();
+  const result = await parseResponse(response, "Failed to create task.");
   return mapServerItemToLocalItem(result.data);
 };
 
@@ -49,11 +62,7 @@ export const updateItemOnServer = async (id, task, date) => {
     }),
   });
 
-  if (!response.ok) {
-    throw new Error("Failed to update todo.");
-  }
-
-  const result = await response.json();
+  const result = await parseResponse(response, "Failed to update task.");
   return mapServerItemToLocalItem(result.data);
 };
 
@@ -63,11 +72,7 @@ export const markItemCompletedOnServer = async (id) => {
     credentials: "include",
   });
 
-  if (!response.ok) {
-    throw new Error("Failed to update todo status.");
-  }
-
-  const result = await response.json();
+  const result = await parseResponse(response, "Failed to update task status.");
   return mapServerItemToLocalItem(result.data);
 };
 
@@ -77,9 +82,7 @@ export const deleteItemFromServer = async (id) => {
     credentials: "include",
   });
 
-  if (!response.ok) {
-    throw new Error("Failed to delete todo.");
-  }
+  await parseResponse(response, "Failed to delete task.");
 
   return id;
 };

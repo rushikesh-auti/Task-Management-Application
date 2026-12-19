@@ -4,10 +4,11 @@ function AddTodo({ onNewItem }) {
   const [todoName, setTodoName] = useState("");
   const [dueDate, setDueDate] = useState("");
 
-  const handleAddButtonClicked = () => {
+  const handleAddButtonClicked = async () => {
     if (!todoName.trim() || !dueDate) return;
 
-    onNewItem(todoName, dueDate);
+    const succeeded = await onNewItem(todoName, dueDate);
+    if (!succeeded) return;
 
     setTodoName("");
     setDueDate("");
@@ -24,6 +25,7 @@ function AddTodo({ onNewItem }) {
         <input
           type="text"
           placeholder="Enter your task..."
+          maxLength={500}
           value={todoName}
           onChange={(e) => setTodoName(e.target.value)}
           className="flex-1 rounded-xl border border-gray-300 px-4 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
