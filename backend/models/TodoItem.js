@@ -18,12 +18,35 @@ const todoItemSchema = new mongoose.Schema({
     type: Date,
     required: true,
   },
-  completed: {
-    type: Boolean,
-    default: false,
+  description: {
+    type: String,
+    trim: true,
+    maxlength: 5000,
+    default: "",
+  },
+  priority: {
+    type: String,
+    enum: ["Low", "Medium", "High"],
+    default: "Medium",
+  },
+  category: {
+    type: String,
+    enum: ["Personal", "Work", "Study", "Other"],
+    default: "Personal",
+  },
+  status: {
+    type: String,
+    enum: ["Pending", "In Progress", "Completed"],
+    default: "Pending",
   },
 }, {
   timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true },
+});
+
+todoItemSchema.virtual("completed").get(function getCompleted() {
+  return this.status === "Completed";
 });
 
 module.exports = mongoose.model("TodoItem", todoItemSchema);
