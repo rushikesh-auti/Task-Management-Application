@@ -32,7 +32,14 @@ export const getItemsFromServer = async () => {
   return result.data.map(mapServerItemToLocalItem);
 };
 
-export const addItemToServer = async (task, date) => {
+export const addItemToServer = async ({
+  task,
+  date,
+  description,
+  priority,
+  category,
+  status,
+}) => {
   const response = await fetch(API_URL, {
     method: "POST",
     credentials: "include",
@@ -42,6 +49,10 @@ export const addItemToServer = async (task, date) => {
     body: JSON.stringify({
       task,
       date,
+      description,
+      priority,
+      category,
+      status,
     }),
   });
 
@@ -49,17 +60,14 @@ export const addItemToServer = async (task, date) => {
   return mapServerItemToLocalItem(result.data);
 };
 
-export const updateItemOnServer = async (id, task, date) => {
+export const updateItemOnServer = async (id, item) => {
   const response = await fetch(`${API_URL}/${id}`, {
     method: "PUT",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      task,
-      date,
-    }),
+    body: JSON.stringify(item),
   });
 
   const result = await parseResponse(response, "Failed to update task.");
@@ -89,11 +97,17 @@ export const deleteItemFromServer = async (id) => {
 
 // Convert Backend Data to Frontend Data
 const mapServerItemToLocalItem = (serverItem) => {
+  const status =
+    serverItem.status || (serverItem.completed ? "Completed" : "Pending");
+
   return {
     id: serverItem._id,
     name: serverItem.task,
     dueDate: serverItem.date,
-    completed: serverItem.completed,
+    description: serverItem.description || "",
+    priority: serverItem.priority || "Medium",
+    category: serverItem.category || "Personal",
+    status,
     createdAt: serverItem.createdAt,
     updatedAt: serverItem.updatedAt,
   };

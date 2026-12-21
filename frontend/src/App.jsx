@@ -119,10 +119,10 @@ function App() {
     }
   };
 
-  const handleNewItem = async (task, date) => {
+  const handleNewItem = async (item) => {
     return runTaskAction(async () => {
-      const item = await addItemToServer(task, date);
-      setTodoItems((prev) => [...prev, item]);
+      const createdItem = await addItemToServer(item);
+      setTodoItems((prev) => [...prev, createdItem]);
     });
   };
 
@@ -142,9 +142,9 @@ function App() {
     });
   };
 
-  const handleUpdateItem = async (id, task, date) => {
+  const handleUpdateItem = async (id, item) => {
     return runTaskAction(async () => {
-      const updatedItem = await updateItemOnServer(id, task, date);
+      const updatedItem = await updateItemOnServer(id, item);
       setTodoItems((prev) =>
         prev.map((item) => (item.id === id ? updatedItem : item)),
       );
@@ -154,7 +154,7 @@ function App() {
   const totalTasks = todoItems.length;
 
   const completedTasks = useMemo(
-    () => todoItems.filter((item) => item.completed).length,
+    () => todoItems.filter((item) => item.status === "Completed").length,
     [todoItems],
   );
 
