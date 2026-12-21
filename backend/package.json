@@ -4,7 +4,8 @@
   "main": "app.js",
   "scripts": {
     "test": "node --test",
-    "start": "nodemon server.js"
+    "start": "nodemon server.js",
+    "migrate:todo-status": "node scripts/migrateTodoStatuses.js"
   },
   "keywords": [],
   "author": "",
