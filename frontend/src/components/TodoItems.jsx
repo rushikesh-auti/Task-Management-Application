@@ -14,7 +14,10 @@ function TodoItems({
           id={item.id}
           todoName={item.name}
           todoDate={item.dueDate}
-          completed={item.completed}
+          description={item.description}
+          priority={item.priority}
+          category={item.category}
+          status={item.status}
           onDeleteClick={onDeleteClick}
           onCompleteClick={onCompleteClick}
           onUpdateClick={onUpdateClick}

@@ -11,26 +11,39 @@ function TodoItem({
   id,
   todoName,
   todoDate,
-  completed,
+  description,
+  priority,
+  category,
+  status,
   onDeleteClick,
   onCompleteClick,
   onUpdateClick,
 }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [task, setTask] = useState(todoName);
-  const [date, setDate] = useState(todoDate);
+  const [editValues, setEditValues] = useState(null);
 
   const handleSave = async () => {
-    if (!task.trim() || !date) return;
+    if (!editValues.task.trim() || !editValues.date) return;
 
-    const succeeded = await onUpdateClick(id, task, date);
+    const succeeded = await onUpdateClick(id, editValues);
     if (succeeded) setIsEditing(false);
   };
 
   const handleCancel = () => {
-    setTask(todoName);
-    setDate(todoDate);
+    setEditValues(null);
     setIsEditing(false);
+  };
+
+  const handleStartEditing = () => {
+    setEditValues({
+      task: todoName,
+      date: todoDate?.split("T")[0] || "",
+      description,
+      priority,
+      category,
+      status,
+    });
+    setIsEditing(true);
   };
 
   return (
@@ -39,18 +52,75 @@ function TodoItem({
         <div className="space-y-4">
           <input
             type="text"
-            value={task}
+            value={editValues.task}
             maxLength={500}
-            onChange={(e) => setTask(e.target.value)}
+            onChange={(e) =>
+              setEditValues({ ...editValues, task: e.target.value })
+            }
             className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
           />
 
           <input
             type="date"
-            value={date?.split("T")[0]}
-            onChange={(e) => setDate(e.target.value)}
+            value={editValues.date}
+            onChange={(e) =>
+              setEditValues({ ...editValues, date: e.target.value })
+            }
             className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
           />
+
+          <textarea
+            aria-label="Task description"
+            placeholder="Description (optional)"
+            maxLength={5000}
+            value={editValues.description}
+            onChange={(e) =>
+              setEditValues({ ...editValues, description: e.target.value })
+            }
+            className="min-h-24 w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+          />
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select
+              aria-label="Task priority"
+              value={editValues.priority}
+              onChange={(e) =>
+                setEditValues({ ...editValues, priority: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            >
+              <option value="Low">Low priority</option>
+              <option value="Medium">Medium priority</option>
+              <option value="High">High priority</option>
+            </select>
+
+            <select
+              aria-label="Task category"
+              value={editValues.category}
+              onChange={(e) =>
+                setEditValues({ ...editValues, category: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            >
+              <option value="Personal">Personal</option>
+              <option value="Work">Work</option>
+              <option value="Study">Study</option>
+              <option value="Other">Other</option>
+            </select>
+
+            <select
+              aria-label="Task status"
+              value={editValues.status}
+              onChange={(e) =>
+                setEditValues({ ...editValues, status: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            >
+              <option value="Pending">Pending</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
 
           <div className="flex justify-end gap-3">
             <button
@@ -75,19 +145,27 @@ function TodoItem({
           <div className="flex items-center gap-4">
             <input
               type="checkbox"
-              checked={completed}
+              checked={status === "Completed"}
               onChange={() => onCompleteClick(id)}
               className="h-5 w-5 accent-indigo-600"
             />
 
-            <div>
+            <div className="min-w-0">
               <h3
                 className={`text-lg font-semibold ${
-                  completed ? "text-slate-400 line-through" : "text-slate-900"
+                  status === "Completed"
+                    ? "text-slate-400 line-through"
+                    : "text-slate-900"
                 }`}
               >
                 {todoName}
               </h3>
+
+              {description && (
+                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                  {description}
+                </p>
+              )}
 
               <div className="mt-2 flex items-center gap-2 text-sm text-slate-500">
                 <CalendarDaysIcon className="h-4 w-4" />
@@ -100,12 +178,24 @@ function TodoItem({
                   })}
                 </span>
               </div>
+
+              <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
+                <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-700">
+                  {status}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                  {priority}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                  {category}
+                </span>
+              </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsEditing(true)}
+              onClick={handleStartEditing}
               className="rounded-lg p-2 text-indigo-600 transition hover:bg-indigo-50"
               title="Edit Task"
             >
