@@ -5,6 +5,7 @@ import AddTodo from "./components/AddTodo";
 import TodoItems from "./components/TodoItems";
 import WelcomeMessage from "./components/WelcomeMessage";
 import AuthForm from "./components/AuthForm";
+import TaskControls from "./components/TaskControls";
 import { getCurrentUser, logout } from "./services/authService";
 
 import {
@@ -27,6 +28,11 @@ function App() {
   const [itemsError, setItemsError] = useState("");
   const [actionError, setActionError] = useState("");
   const [retryAction, setRetryAction] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [priorityFilter, setPriorityFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [sortOption, setSortOption] = useState("created-desc");
 
   useEffect(() => {
     let active = true;
@@ -101,6 +107,11 @@ function App() {
     setItemsError("");
     setActionError("");
     setIsLoadingItems(true);
+    setSearchQuery("");
+    setStatusFilter("All");
+    setPriorityFilter("All");
+    setCategoryFilter("All");
+    setSortOption("created-desc");
     setUser(authenticatedUser);
   };
 
@@ -112,6 +123,11 @@ function App() {
       setIsLoadingItems(false);
       setActionError("");
       setRetryAction(null);
+      setSearchQuery("");
+      setStatusFilter("All");
+      setPriorityFilter("All");
+      setCategoryFilter("All");
+      setSortOption("created-desc");
       setUser(null);
     } catch (error) {
       console.error(error);
@@ -159,6 +175,89 @@ function App() {
   );
 
   const pendingTasks = totalTasks - completedTasks;
+
+  const visibleTodoItems = useMemo(() => {
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+    const priorityRank = { Low: 1, Medium: 2, High: 3 };
+    const toTimestamp = (value) => {
+      const timestamp = Date.parse(value);
+      return Number.isFinite(timestamp) ? timestamp : null;
+    };
+
+    const filteredItems = todoItems.filter((item) => {
+      const matchesSearch =
+        !normalizedSearch ||
+        item.name.toLowerCase().includes(normalizedSearch) ||
+        item.description.toLowerCase().includes(normalizedSearch);
+      const matchesStatus =
+        statusFilter === "All" || item.status === statusFilter;
+      const matchesPriority =
+        priorityFilter === "All" || item.priority === priorityFilter;
+      const matchesCategory =
+        categoryFilter === "All" || item.category === categoryFilter;
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesPriority &&
+        matchesCategory
+      );
+    });
+
+    return [...filteredItems].sort((firstItem, secondItem) => {
+      const firstCreated = toTimestamp(firstItem.createdAt);
+      const secondCreated = toTimestamp(secondItem.createdAt);
+      const firstDue = toTimestamp(firstItem.dueDate);
+      const secondDue = toTimestamp(secondItem.dueDate);
+
+      if (sortOption === "created-desc") {
+        if (firstCreated === null) return secondCreated === null ? 0 : 1;
+        if (secondCreated === null) return -1;
+        return secondCreated - firstCreated;
+      }
+      if (sortOption === "created-asc") {
+        if (firstCreated === null) return secondCreated === null ? 0 : 1;
+        if (secondCreated === null) return -1;
+        return firstCreated - secondCreated;
+      }
+      if (sortOption === "due-asc") {
+        if (firstDue === null) return secondDue === null ? 0 : 1;
+        if (secondDue === null) return -1;
+        return firstDue - secondDue;
+      }
+      if (sortOption === "due-desc") {
+        if (firstDue === null) return secondDue === null ? 0 : 1;
+        if (secondDue === null) return -1;
+        return secondDue - firstDue;
+      }
+      if (sortOption === "priority-desc") {
+        return (
+          (priorityRank[secondItem.priority] || 0) -
+            (priorityRank[firstItem.priority] || 0) ||
+          firstItem.id.localeCompare(secondItem.id)
+        );
+      }
+      return (
+        (priorityRank[firstItem.priority] || 0) -
+          (priorityRank[secondItem.priority] || 0) ||
+        firstItem.id.localeCompare(secondItem.id)
+      );
+    });
+  }, [
+    categoryFilter,
+    priorityFilter,
+    searchQuery,
+    sortOption,
+    statusFilter,
+    todoItems,
+  ]);
+
+  const clearTaskControls = () => {
+    setSearchQuery("");
+    setStatusFilter("All");
+    setPriorityFilter("All");
+    setCategoryFilter("All");
+  };
 
   if (isCheckingSession) {
     return (
@@ -247,6 +346,22 @@ function App() {
 
         <AddTodo onNewItem={handleNewItem} />
 
+        {todoItems.length > 0 && (
+          <TaskControls
+            searchQuery={searchQuery}
+            statusFilter={statusFilter}
+            priorityFilter={priorityFilter}
+            categoryFilter={categoryFilter}
+            sortOption={sortOption}
+            onSearchChange={setSearchQuery}
+            onStatusChange={setStatusFilter}
+            onPriorityChange={setPriorityFilter}
+            onCategoryChange={setCategoryFilter}
+            onSortChange={setSortOption}
+            onClear={clearTaskControls}
+          />
+        )}
+
         <div className="mt-8">
           {itemsError && (
             <p className="mb-4 text-sm text-red-600" role="alert">
@@ -269,12 +384,30 @@ function App() {
           )}
           <WelcomeMessage todoItems={todoItems} />
 
-          <TodoItems
-            todoItems={todoItems}
-            onDeleteClick={handleDeleteItem}
-            onCompleteClick={handleMarkCompleted}
-            onUpdateClick={handleUpdateItem}
-          />
+          {todoItems.length > 0 && visibleTodoItems.length === 0 ? (
+            <section className="mx-auto mt-8 flex max-w-5xl flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
+              <h2 className="text-xl font-semibold text-slate-900">
+                No matching tasks
+              </h2>
+              <p className="mt-2 text-sm text-slate-500">
+                Try changing your search or filters.
+              </p>
+              <button
+                className="mt-5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                onClick={clearTaskControls}
+                type="button"
+              >
+                Clear search and filters
+              </button>
+            </section>
+          ) : (
+            <TodoItems
+              todoItems={visibleTodoItems}
+              onDeleteClick={handleDeleteItem}
+              onCompleteClick={handleMarkCompleted}
+              onUpdateClick={handleUpdateItem}
+            />
+          )}
         </div>
       </div>
     </main>
