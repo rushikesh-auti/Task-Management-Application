@@ -180,6 +180,8 @@ test("task reads and mutations are isolated to the authenticated user", async ()
     .post("/api/todo")
     .send({ task: "Private task", date: "2026-12-01" });
   assert.equal(created.status, 201);
+  assert.equal(created.body.data.status, "Pending");
+  assert.equal(created.body.data.completed, false);
   const todoId = created.body.data._id;
 
   const otherUsersTodos = await otherUser.get("/api/todo");
@@ -211,11 +213,114 @@ test("task reads and mutations are isolated to the authenticated user", async ()
 
   const completed = await owner.put(`/api/todo/${todoId}/completed`);
   assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.status, "Completed");
   assert.equal(completed.body.data.completed, true);
+
+  const pending = await owner.put(`/api/todo/${todoId}/completed`);
+  assert.equal(pending.body.data.status, "Pending");
+  assert.equal(pending.body.data.completed, false);
 
   const deleted = await owner.delete(`/api/todo/${todoId}`);
   assert.equal(deleted.status, 200);
   assert.equal((await owner.get("/api/todo")).body.count, 0);
+});
+
+test("task metadata and legacy completed input map to the canonical status", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+
+  const inProgress = await agent.post("/api/todo").send({
+    task: "Prepare exam",
+    date: "2026-12-20",
+    description: "Review lecture notes",
+    priority: "High",
+    category: "Study",
+    status: "In Progress",
+    completed: false,
+  });
+  assert.equal(inProgress.status, 201);
+  assert.equal(inProgress.body.data.description, "Review lecture notes");
+  assert.equal(inProgress.body.data.priority, "High");
+  assert.equal(inProgress.body.data.category, "Study");
+  assert.equal(inProgress.body.data.status, "In Progress");
+  assert.equal(inProgress.body.data.completed, false);
+  assert.equal("completed" in todos[0].toObject({ virtuals: false }), false);
+
+  const legacyCompleted = await agent.post("/api/todo").send({
+    task: "Submit assignment",
+    date: "2026-12-21",
+    completed: true,
+  });
+  assert.equal(legacyCompleted.status, 201);
+  assert.equal(legacyCompleted.body.data.status, "Completed");
+  assert.equal(legacyCompleted.body.data.completed, true);
+
+  const legacyPending = await agent.post("/api/todo").send({
+    task: "Read chapter",
+    date: "2026-12-22",
+    completed: false,
+  });
+  assert.equal(legacyPending.body.data.status, "Pending");
+  assert.equal(legacyPending.body.data.completed, false);
+
+  const conflictingStatus = await agent.post("/api/todo").send({
+    task: "Conflicting task",
+    date: "2026-12-23",
+    status: "In Progress",
+    completed: true,
+  });
+  assert.equal(conflictingStatus.status, 400);
+});
+
+test("task updates whitelist fields and preserve ownership and omitted metadata", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  const otherUser = request.agent(app);
+  await register(agent, { email: "task-owner@example.com" });
+  await register(otherUser, { email: "task-other@example.com" });
+
+  const created = await agent.post("/api/todo").send({
+    task: "Owned task",
+    date: "2026-12-20",
+    description: "Keep this description",
+    status: "In Progress",
+  });
+  const todoId = created.body.data._id;
+
+  const oldClientUpdate = await agent.put(`/api/todo/${todoId}`).send({
+    task: "Updated task",
+    date: "2026-12-21",
+  });
+  assert.equal(oldClientUpdate.status, 200);
+  assert.equal(oldClientUpdate.body.data.description, "Keep this description");
+  assert.equal(oldClientUpdate.body.data.status, "In Progress");
+
+  const metadataUpdate = await agent.put(`/api/todo/${todoId}`).send({
+    priority: "High",
+    category: "Work",
+    status: "Completed",
+    description: "Updated description",
+  });
+  assert.equal(metadataUpdate.status, 200);
+  assert.equal(metadataUpdate.body.data.priority, "High");
+  assert.equal(metadataUpdate.body.data.category, "Work");
+  assert.equal(metadataUpdate.body.data.status, "Completed");
+  assert.equal(metadataUpdate.body.data.description, "Updated description");
+  assert.equal(metadataUpdate.body.data.completed, true);
+
+  const forgedOwner = await agent.put(`/api/todo/${todoId}`).send({
+    user: todos[0].user.toString(),
+  });
+  assert.equal(forgedOwner.status, 400);
+
+  const otherUserUpdate = await otherUser.put(`/api/todo/${todoId}`).send({
+    status: "Completed",
+  });
+  assert.equal(otherUserUpdate.status, 404);
+  assert.equal(todos[0].user.toString(), users[0]._id.toString());
 });
 
 test("production auth cookies are Secure and cross-site compatible; disallowed origins are blocked", async () => {
@@ -269,6 +374,23 @@ test("task creation and updates reject invalid text and dates", async () => {
   assert.equal(invalidDate.status, 400);
   assert.equal(invalidDate.body.message, "A valid date is required.");
 
+  for (const [field, value] of [
+    ["priority", "Urgent"],
+    ["category", "Family"],
+    ["status", "Blocked"],
+    ["description", "x".repeat(5001)],
+  ]) {
+    const invalidField = await agent
+      .post("/api/todo")
+      .send({ task: "Valid task", date: "2026-12-01", [field]: value });
+    assert.equal(invalidField.status, 400, `${field} should be rejected`);
+  }
+
+  const nonStringDescription = await agent
+    .post("/api/todo")
+    .send({ task: "Valid task", date: "2026-12-01", description: 5 });
+  assert.equal(nonStringDescription.status, 400);
+
   const created = await agent
     .post("/api/todo")
     .send({ task: "Valid task", date: "2026-12-01" });
@@ -277,6 +399,11 @@ test("task creation and updates reject invalid text and dates", async () => {
     .send({ task: "Updated task", date: "2026-02-30" });
   assert.equal(invalidUpdate.status, 400);
   assert.equal(invalidUpdate.body.message, "A valid date is required.");
+
+  const invalidStatusUpdate = await agent
+    .put(`/api/todo/${created.body.data._id}`)
+    .send({ status: "Blocked" });
+  assert.equal(invalidStatusUpdate.status, 400);
 });
 
 test("logout clears the cookie and revokes the copied token", async () => {
