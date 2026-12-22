@@ -190,3 +190,83 @@ exports.me = (req, res) => {
     data: { user: publicUser(req.user) },
   });
 };
+
+exports.updateMe = async (req, res) => {
+  const updates = req.body;
+  if (
+    !updates ||
+    typeof updates !== "object" ||
+    Array.isArray(updates) ||
+    Object.keys(updates).length === 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Profile data must include at least one supported field.",
+    });
+  }
+
+  const unsupportedFields = Object.keys(updates).filter(
+    (field) => field !== "name" && field !== "email",
+  );
+  if (unsupportedFields.length > 0) {
+    return res.status(400).json({
+      success: false,
+      message: `Unsupported profile field: ${unsupportedFields[0]}.`,
+    });
+  }
+
+  const profileUpdates = {};
+  if (Object.prototype.hasOwnProperty.call(updates, "name")) {
+    if (
+      typeof updates.name !== "string" ||
+      !updates.name.trim() ||
+      updates.name.trim().length > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Name must be a non-empty string of 100 characters or fewer.",
+      });
+    }
+
+    profileUpdates.name = updates.name.trim();
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, "email")) {
+    const email =
+      typeof updates.email === "string"
+        ? updates.email.trim().toLowerCase()
+        : "";
+    if (
+      !email ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid email address of 254 characters or fewer.",
+      });
+    }
+
+    profileUpdates.email = email;
+  }
+
+  Object.assign(req.user, profileUpdates);
+
+  try {
+    await req.user.save();
+  } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists.",
+      });
+    }
+
+    throw error;
+  }
+
+  return res.status(200).json({
+    success: true,
+    data: { user: publicUser(req.user) },
+  });
+};
