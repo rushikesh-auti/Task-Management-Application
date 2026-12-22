@@ -167,14 +167,75 @@ function App() {
     });
   };
 
-  const totalTasks = todoItems.length;
+  const dashboardStats = useMemo(() => {
+    const getLocalDateKey = (date) => {
+      if (!(date instanceof Date) && typeof date !== "string") return null;
 
-  const completedTasks = useMemo(
-    () => todoItems.filter((item) => item.status === "Completed").length,
-    [todoItems],
-  );
+      if (date instanceof Date) {
+        if (!Number.isFinite(date.getTime())) return null;
+      }
 
-  const pendingTasks = totalTasks - completedTasks;
+      const dateString =
+        date instanceof Date ? date.toISOString() : date.trim();
+      const dateKey = dateString.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+      if (!dateKey) return null;
+
+      const [year, month, day] = dateKey.split("-").map(Number);
+      const parsedDate = new Date(year, month - 1, day);
+      if (
+        parsedDate.getFullYear() !== year ||
+        parsedDate.getMonth() !== month - 1 ||
+        parsedDate.getDate() !== day
+      ) {
+        return null;
+      }
+
+      return dateKey;
+    };
+
+    const now = new Date();
+    const todayKey = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    const total = todoItems.length;
+    const completed = todoItems.filter(
+      (item) => item.status === "Completed",
+    ).length;
+    const inProgress = todoItems.filter(
+      (item) => item.status === "In Progress",
+    ).length;
+    const pending = todoItems.filter(
+      (item) => item.status === "Pending",
+    ).length;
+    const overdue = todoItems.filter((item) => {
+      if (item.status === "Completed") return false;
+      const dueDateKey = getLocalDateKey(item.dueDate);
+      return dueDateKey !== null && dueDateKey < todayKey;
+    }).length;
+    const today = todoItems.filter((item) => {
+      if (item.status === "Completed") return false;
+      return getLocalDateKey(item.dueDate) === todayKey;
+    }).length;
+    const priorities = {
+      Low: todoItems.filter((item) => item.priority === "Low").length,
+      Medium: todoItems.filter((item) => item.priority === "Medium").length,
+      High: todoItems.filter((item) => item.priority === "High").length,
+    };
+
+    return {
+      total,
+      completed,
+      inProgress,
+      pending,
+      overdue,
+      today,
+      priorities,
+      completionRate: total === 0 ? 0 : Math.round((completed / total) * 100),
+    };
+  }, [todoItems]);
 
   const visibleTodoItems = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -336,12 +397,76 @@ function App() {
           </p>
         )}
 
-        <section className="mb-8 grid grid-cols-3 gap-3 sm:gap-4">
-          <StatCard title="Total" value={totalTasks} />
+        <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <StatCard
+            title="Total"
+            value={dashboardStats.total}
+            color="bg-slate-400"
+          />
+          <StatCard
+            title="Done"
+            value={dashboardStats.completed}
+            color="bg-emerald-500"
+          />
+          <StatCard
+            title="In progress"
+            value={dashboardStats.inProgress}
+            color="bg-indigo-500"
+          />
+          <StatCard
+            title="Pending"
+            value={dashboardStats.pending}
+            color="bg-amber-400"
+          />
+          <StatCard
+            title="Overdue"
+            value={dashboardStats.overdue}
+            color="bg-red-500"
+          />
+          <StatCard
+            title="Due today"
+            value={dashboardStats.today}
+            color="bg-sky-500"
+          />
+        </section>
 
-          <StatCard title="Done" value={completedTasks} />
+        <section className="mb-8 grid gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Completion
+              </p>
+              <p className="text-sm font-bold text-slate-900">
+                {dashboardStats.completionRate}%
+              </p>
+            </div>
+            <div
+              className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"
+              role="progressbar"
+              aria-label="Task completion"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow={dashboardStats.completionRate}
+            >
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{ width: `${dashboardStats.completionRate}%` }}
+              />
+            </div>
+          </div>
 
-          <StatCard title="Pending" value={pendingTasks} />
+          <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            {["Low", "Medium", "High"].map((priority) => (
+              <div key={priority} className="text-center">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  {priority}
+                </p>
+                <p className="mt-1 text-xl font-bold text-slate-900">
+                  {dashboardStats.priorities[priority]}
+                </p>
+              </div>
+            ))}
+          </div>
         </section>
 
         <AddTodo onNewItem={handleNewItem} />
