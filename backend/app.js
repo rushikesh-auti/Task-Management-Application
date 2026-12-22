@@ -8,6 +8,7 @@ const app = express();
 
 const allowedOrigins = new Set([
   "http://localhost:5173",
+  "http://localhost:5174",
   "https://task-management-application-rushi.vercel.app",
   ...(process.env.FRONTEND_ORIGIN || "")
     .split(",")
