@@ -50,7 +50,12 @@ before(async () => {
     return user;
   };
   User.findOne = (query) => ({
-    select: async () => users.find((user) => user.email === query.email) || null,
+    select: async () =>
+      users.find((user) =>
+        query.email
+          ? user.email === query.email
+          : user._id.toString() === query._id.toString()
+      ) || null,
   });
   User.findById = async (id) =>
     users.find((user) => user._id.toString() === id.toString()) || null;
@@ -60,6 +65,9 @@ before(async () => {
       item.tokenVersion === query.tokenVersion
     );
     if (user) {
+      if (update.$set) {
+        Object.assign(user, update.$set);
+      }
       user.tokenVersion += update.$inc.tokenVersion;
     }
     return { matchedCount: user ? 1 : 0 };
@@ -270,6 +278,114 @@ test("profile updates reject duplicate emails and require authentication", async
     .send({ name: "Changed" });
   assert.equal(unauthenticated.status, 401);
   assert.equal(users[0].name, "Test User");
+});
+
+test("password changes validate fields and reject invalid passwords", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+
+  const invalidUpdates = [
+    [{}, 400],
+    [{ newPassword: "new-secure-password" }, 400],
+    [{ currentPassword: "secure-password-123" }, 400],
+    [{ currentPassword: "", newPassword: "new-secure-password" }, 400],
+    [{ currentPassword: "secure-password-123", newPassword: "" }, 400],
+    [{ currentPassword: "secure-password-123", newPassword: "short" }, 400],
+    [
+      {
+        currentPassword: "secure-password-123",
+        newPassword: "é".repeat(37),
+      },
+      400,
+    ],
+    [
+      {
+        currentPassword: "secure-password-123",
+        newPassword: "secure-password-123",
+      },
+      400,
+    ],
+    [
+      {
+        currentPassword: "secure-password-123",
+        newPassword: "new-secure-password",
+        userId: users[0]._id.toString(),
+      },
+      400,
+    ],
+  ];
+
+  for (const [update, expectedStatus] of invalidUpdates) {
+    const response = await agent.patch("/api/auth/me/password").send(update);
+    assert.equal(response.status, expectedStatus, JSON.stringify(update));
+  }
+
+  const wrongCurrentPassword = await agent
+    .patch("/api/auth/me/password")
+    .send({
+      currentPassword: "incorrect-password",
+      newPassword: "new-secure-password",
+    });
+  assert.equal(wrongCurrentPassword.status, 400);
+
+  const unauthenticated = await request(app)
+    .patch("/api/auth/me/password")
+    .send({
+      currentPassword: "secure-password-123",
+      newPassword: "new-secure-password",
+    });
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(await bcrypt.compare("secure-password-123", users[0].password), true);
+});
+
+test("password changes revoke old sessions and allow login with the new password", async () => {
+  users = [];
+  todos = [];
+  const originalSession = request.agent(app);
+  const registration = await register(originalSession);
+  const oldCookie = registration.headers["set-cookie"][0].split(";")[0];
+
+  const response = await originalSession
+    .patch("/api/auth/me/password")
+    .send({
+      currentPassword: "secure-password-123",
+      newPassword: "new-secure-password",
+    });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, {
+    success: true,
+    message: "Password changed successfully.",
+  });
+  assert.equal(JSON.stringify(response.body).includes(users[0].password), false);
+  assert.notEqual(users[0].password, "new-secure-password");
+  assert.equal(await bcrypt.compare("new-secure-password", users[0].password), true);
+  assert.equal(users[0].tokenVersion, 1);
+
+  const oldSessionReplay = await request(app)
+    .get("/api/auth/me")
+    .set("Cookie", oldCookie);
+  assert.equal(oldSessionReplay.status, 401);
+
+  const newSession = request.agent(app);
+  const login = await newSession
+    .post("/api/auth/login")
+    .send({ email: "test@example.com", password: "new-secure-password" });
+  assert.equal(login.status, 200);
+  assert.equal("password" in login.body.data.user, false);
+  assert.equal(JSON.stringify(login.body).includes(users[0].password), false);
+});
+
+test("password change preflight requests allow PATCH", async () => {
+  const preflight = await request(app)
+    .options("/api/auth/me/password")
+    .set("Origin", "https://task-management-application-rushi.vercel.app")
+    .set("Access-Control-Request-Method", "PATCH");
+
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers["access-control-allow-methods"], /PATCH/);
 });
 
 test("task reads and mutations are isolated to the authenticated user", async () => {
