@@ -270,3 +270,91 @@ exports.updateMe = async (req, res) => {
     data: { user: publicUser(req.user) },
   });
 };
+
+exports.changePassword = async (req, res) => {
+  const updates = req.body;
+  if (
+    !updates ||
+    typeof updates !== "object" ||
+    Array.isArray(updates) ||
+    Object.keys(updates).length === 0
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Current and new passwords are required.",
+    });
+  }
+
+  const unsupportedFields = Object.keys(updates).filter(
+    (field) => field !== "currentPassword" && field !== "newPassword",
+  );
+  if (unsupportedFields.length > 0) {
+    return res.status(400).json({
+      success: false,
+      message: `Unsupported password field: ${unsupportedFields[0]}.`,
+    });
+  }
+
+  const { currentPassword, newPassword } = updates;
+  if (
+    typeof currentPassword !== "string" ||
+    !currentPassword ||
+    typeof newPassword !== "string" ||
+    !newPassword
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Current and new passwords are required.",
+    });
+  }
+
+  if (
+    Buffer.byteLength(newPassword, "utf8") < 8 ||
+    Buffer.byteLength(newPassword, "utf8") > 72
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "New password must be 8-72 bytes.",
+    });
+  }
+
+  const user = await User.findOne({ _id: req.user._id }).select("+password");
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      message: "Authentication required.",
+    });
+  }
+
+  if (!(await bcrypt.compare(currentPassword, user.password))) {
+    return res.status(400).json({
+      success: false,
+      message: "Current password is incorrect.",
+    });
+  }
+
+  if (await bcrypt.compare(newPassword, user.password)) {
+    return res.status(400).json({
+      success: false,
+      message: "New password must be different from the current password.",
+    });
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const result = await User.updateOne(
+    { _id: req.user._id, tokenVersion: req.user.tokenVersion || 0 },
+    { $set: { password: passwordHash }, $inc: { tokenVersion: 1 } },
+  );
+
+  if (result.matchedCount === 0) {
+    return res.status(401).json({
+      success: false,
+      message: "Authentication required.",
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: "Password changed successfully.",
+  });
+};
