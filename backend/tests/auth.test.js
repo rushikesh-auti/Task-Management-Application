@@ -16,12 +16,14 @@ const User = require("../models/User");
 
 let users = [];
 let todos = [];
+const persistedUserProfiles = new Map();
 const originalUserMethods = {
   create: User.create,
   findOne: User.findOne,
   findById: User.findById,
   updateOne: User.updateOne,
 };
+const originalUserSave = User.prototype.save;
 const originalTodoMethods = {
   create: TodoItem.create,
   find: TodoItem.find,
@@ -41,6 +43,10 @@ before(async () => {
 
     const user = new User(data);
     users.push(user);
+    persistedUserProfiles.set(user._id.toString(), {
+      name: user.name,
+      email: user.email,
+    });
     return user;
   };
   User.findOne = (query) => ({
@@ -57,6 +63,27 @@ before(async () => {
       user.tokenVersion += update.$inc.tokenVersion;
     }
     return { matchedCount: user ? 1 : 0 };
+  };
+  User.prototype.save = async function save() {
+    const userId = this._id.toString();
+    const persistedProfile = persistedUserProfiles.get(userId);
+    const duplicate = users.find(
+      (user) =>
+        user._id.toString() !== userId &&
+        persistedUserProfiles.get(user._id.toString()).email === this.email,
+    );
+    if (duplicate) {
+      this.name = persistedProfile.name;
+      this.email = persistedProfile.email;
+      const error = new Error("Duplicate email");
+      error.code = 11000;
+      throw error;
+    }
+    persistedUserProfiles.set(userId, {
+      name: this.name,
+      email: this.email,
+    });
+    return this;
   };
 
   TodoItem.create = async (data) => {
@@ -96,6 +123,7 @@ before(async () => {
 
 after(async () => {
   Object.assign(User, originalUserMethods);
+  User.prototype.save = originalUserSave;
   Object.assign(TodoItem, originalTodoMethods);
   TodoItem.prototype.save = originalTodoSave;
 });
@@ -166,6 +194,82 @@ test("login and current-user endpoint reject invalid credentials and expired tok
     .get("/api/auth/me")
     .set("Cookie", `auth_token=${expiredToken}`);
   assert.equal(expired.status, 401);
+});
+
+test("profile updates normalize allowed fields and return only the public user", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+
+  const response = await agent.patch("/api/auth/me").send({
+    name: "  Updated User  ",
+    email: "  UPDATED@example.com ",
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.data.user, {
+    id: users[0]._id.toString(),
+    name: "Updated User",
+    email: "updated@example.com",
+  });
+  assert.equal("password" in response.body.data.user, false);
+  assert.equal("tokenVersion" in response.body.data.user, false);
+  assert.notEqual(users[0].password, "secure-password-123");
+
+  const currentUser = await agent.get("/api/auth/me");
+  assert.equal(currentUser.body.data.user.name, "Updated User");
+  assert.equal(currentUser.body.data.user.email, "updated@example.com");
+});
+
+test("profile updates reject empty bodies, unsupported fields, and invalid values", async () => {
+  users = [];
+  todos = [];
+  const agent = request.agent(app);
+  await register(agent);
+
+  const invalidUpdates = [
+    [{}, 400],
+    [{ name: "   " }, 400],
+    [{ name: "x".repeat(101) }, 400],
+    [{ name: 123 }, 400],
+    [{ email: "not-an-email" }, 400],
+    [{ email: "x".repeat(245) + "@example.com" }, 400],
+    [{ email: 123 }, 400],
+    [{ password: "new-password-123" }, 400],
+    [{ _id: users[0]._id.toString() }, 400],
+    [{ tokenVersion: 0 }, 400],
+    [{ role: "admin" }, 400],
+  ];
+
+  for (const [update, expectedStatus] of invalidUpdates) {
+    const response = await agent.patch("/api/auth/me").send(update);
+    assert.equal(response.status, expectedStatus, JSON.stringify(update));
+  }
+
+  assert.equal(users[0].name, "Test User");
+  assert.equal(users[0].email, "test@example.com");
+});
+
+test("profile updates reject duplicate emails and require authentication", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  const otherUser = request.agent(app);
+  await register(owner, { email: "owner@example.com" });
+  await register(otherUser, { email: "other@example.com" });
+
+  const duplicate = await owner.patch("/api/auth/me").send({
+    email: " OTHER@example.com ",
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(users[0].email, "owner@example.com");
+
+  const unauthenticated = await request(app)
+    .patch("/api/auth/me")
+    .send({ name: "Changed" });
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(users[0].name, "Test User");
 });
 
 test("task reads and mutations are isolated to the authenticated user", async () => {
