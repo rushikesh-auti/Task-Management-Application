@@ -9,5 +9,6 @@ authRouter.post("/login", authController.login);
 authRouter.post("/logout", authController.logout);
 authRouter.get("/me", authenticate, authController.me);
 authRouter.patch("/me", authenticate, authController.updateMe);
+authRouter.patch("/me/password", authenticate, authController.changePassword);
 
 module.exports = authRouter;
