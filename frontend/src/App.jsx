@@ -8,6 +8,12 @@ import AuthForm from "./components/AuthForm";
 import TaskControls from "./components/TaskControls";
 import ProfileSettings from "./components/ProfileSettings";
 import { getCurrentUser, logout } from "./services/authService";
+import {
+  getTodayDateKey,
+  isTaskDueToday,
+  isTaskOverdue,
+} from "./utils/taskDates";
+import { getDashboardStats } from "./utils/taskStats";
 
 import {
   addItemToServer,
@@ -36,6 +42,46 @@ function App() {
   const [priorityFilter, setPriorityFilter] = useState("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [sortOption, setSortOption] = useState("created-desc");
+  const [dueDateFilter, setDueDateFilter] = useState("All");
+  const [todayKey, setTodayKey] = useState(() => getTodayDateKey());
+
+  useEffect(() => {
+    let timeoutId;
+
+    const syncTodayKey = () => {
+      const nextTodayKey = getTodayDateKey();
+      setTodayKey((currentTodayKey) =>
+        currentTodayKey === nextTodayKey ? currentTodayKey : nextTodayKey,
+      );
+    };
+
+    const scheduleNextDay = () => {
+      clearTimeout(timeoutId);
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+
+      timeoutId = setTimeout(() => {
+        syncTodayKey();
+        scheduleNextDay();
+      }, Math.max(nextMidnight.getTime() - now.getTime(), 1));
+    };
+
+    const refreshCalendarDay = () => {
+      syncTodayKey();
+      scheduleNextDay();
+    };
+
+    scheduleNextDay();
+    document.addEventListener("visibilitychange", refreshCalendarDay);
+    return () => {
+      clearTimeout(timeoutId);
+      document.removeEventListener("visibilitychange", refreshCalendarDay);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -115,6 +161,7 @@ function App() {
     setPriorityFilter("All");
     setCategoryFilter("All");
     setSortOption("created-desc");
+    setDueDateFilter("All");
     setAuthNotice("");
     setUser(authenticatedUser);
   };
@@ -130,6 +177,7 @@ function App() {
     setPriorityFilter("All");
     setCategoryFilter("All");
     setSortOption("created-desc");
+    setDueDateFilter("All");
     setIsAccountSettingsOpen(false);
     setUser(null);
   };
@@ -188,74 +236,8 @@ function App() {
   };
 
   const dashboardStats = useMemo(() => {
-    const getLocalDateKey = (date) => {
-      if (!(date instanceof Date) && typeof date !== "string") return null;
-
-      if (date instanceof Date) {
-        if (!Number.isFinite(date.getTime())) return null;
-      }
-
-      const dateString =
-        date instanceof Date ? date.toISOString() : date.trim();
-      const dateKey = dateString.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
-      if (!dateKey) return null;
-
-      const [year, month, day] = dateKey.split("-").map(Number);
-      const parsedDate = new Date(year, month - 1, day);
-      if (
-        parsedDate.getFullYear() !== year ||
-        parsedDate.getMonth() !== month - 1 ||
-        parsedDate.getDate() !== day
-      ) {
-        return null;
-      }
-
-      return dateKey;
-    };
-
-    const now = new Date();
-    const todayKey = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0"),
-    ].join("-");
-
-    const total = todoItems.length;
-    const completed = todoItems.filter(
-      (item) => item.status === "Completed",
-    ).length;
-    const inProgress = todoItems.filter(
-      (item) => item.status === "In Progress",
-    ).length;
-    const pending = todoItems.filter(
-      (item) => item.status === "Pending",
-    ).length;
-    const overdue = todoItems.filter((item) => {
-      if (item.status === "Completed") return false;
-      const dueDateKey = getLocalDateKey(item.dueDate);
-      return dueDateKey !== null && dueDateKey < todayKey;
-    }).length;
-    const today = todoItems.filter((item) => {
-      if (item.status === "Completed") return false;
-      return getLocalDateKey(item.dueDate) === todayKey;
-    }).length;
-    const priorities = {
-      Low: todoItems.filter((item) => item.priority === "Low").length,
-      Medium: todoItems.filter((item) => item.priority === "Medium").length,
-      High: todoItems.filter((item) => item.priority === "High").length,
-    };
-
-    return {
-      total,
-      completed,
-      inProgress,
-      pending,
-      overdue,
-      today,
-      priorities,
-      completionRate: total === 0 ? 0 : Math.round((completed / total) * 100),
-    };
-  }, [todoItems]);
+    return getDashboardStats(todoItems, todayKey);
+  }, [todayKey, todoItems]);
 
   const visibleTodoItems = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -276,12 +258,17 @@ function App() {
         priorityFilter === "All" || item.priority === priorityFilter;
       const matchesCategory =
         categoryFilter === "All" || item.category === categoryFilter;
+      const matchesDueDate =
+        dueDateFilter === "All" ||
+        (dueDateFilter === "Overdue" && isTaskOverdue(item, todayKey)) ||
+        (dueDateFilter === "Due Today" && isTaskDueToday(item, todayKey));
 
       return (
         matchesSearch &&
         matchesStatus &&
         matchesPriority &&
-        matchesCategory
+        matchesCategory &&
+        matchesDueDate
       );
     });
 
@@ -326,10 +313,12 @@ function App() {
     });
   }, [
     categoryFilter,
+    dueDateFilter,
     priorityFilter,
     searchQuery,
     sortOption,
     statusFilter,
+    todayKey,
     todoItems,
   ]);
 
@@ -338,6 +327,7 @@ function App() {
     setStatusFilter("All");
     setPriorityFilter("All");
     setCategoryFilter("All");
+    setDueDateFilter("All");
   };
 
   if (isCheckingSession) {
@@ -519,11 +509,13 @@ function App() {
             statusFilter={statusFilter}
             priorityFilter={priorityFilter}
             categoryFilter={categoryFilter}
+            dueDateFilter={dueDateFilter}
             sortOption={sortOption}
             onSearchChange={setSearchQuery}
             onStatusChange={setStatusFilter}
             onPriorityChange={setPriorityFilter}
             onCategoryChange={setCategoryFilter}
+            onDueDateChange={setDueDateFilter}
             onSortChange={setSortOption}
             onClear={clearTaskControls}
           />
@@ -570,6 +562,7 @@ function App() {
           ) : (
             <TodoItems
               todoItems={visibleTodoItems}
+              todayKey={todayKey}
               onDeleteClick={handleDeleteItem}
               onCompleteClick={handleMarkCompleted}
               onUpdateClick={handleUpdateItem}
