@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { login, register } from "../services/authService";
 
-function AuthForm({ onAuthenticated }) {
+function AuthForm({ onAuthenticated, notice = "" }) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -45,6 +45,11 @@ function AuthForm({ onAuthenticated }) {
             ? "Sign up to keep your tasks private and organized."
             : "Sign in to continue to your tasks."}
         </p>
+        {notice && (
+          <p className="mt-4 text-sm text-emerald-700" role="status">
+            {notice}
+          </p>
+        )}
 
         <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
           {isRegistering && (
