@@ -71,3 +71,15 @@ export const logout = () =>
     method: "POST",
     body: JSON.stringify({}),
   });
+
+export const updateProfile = (profile) =>
+  request("/me", {
+    method: "PATCH",
+    body: JSON.stringify(profile),
+  });
+
+export const changePassword = (currentPassword, newPassword) =>
+  request("/me/password", {
+    method: "PATCH",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
