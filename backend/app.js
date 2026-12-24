@@ -30,7 +30,7 @@ app.use(
     origin: (origin, callback) => {
       callback(null, !origin || allowedOrigins.has(origin));
     },
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     credentials: true,
   }),
 );
