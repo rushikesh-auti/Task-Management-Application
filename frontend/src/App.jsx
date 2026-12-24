@@ -6,6 +6,7 @@ import TodoItems from "./components/TodoItems";
 import WelcomeMessage from "./components/WelcomeMessage";
 import AuthForm from "./components/AuthForm";
 import TaskControls from "./components/TaskControls";
+import ProfileSettings from "./components/ProfileSettings";
 import { getCurrentUser, logout } from "./services/authService";
 
 import {
@@ -19,6 +20,8 @@ import {
 function App() {
   const [todoItems, setTodoItems] = useState([]);
   const [user, setUser] = useState(null);
+  const [authNotice, setAuthNotice] = useState("");
+  const [isAccountSettingsOpen, setIsAccountSettingsOpen] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [logoutError, setLogoutError] = useState("");
@@ -112,23 +115,40 @@ function App() {
     setPriorityFilter("All");
     setCategoryFilter("All");
     setSortOption("created-desc");
+    setAuthNotice("");
     setUser(authenticatedUser);
+  };
+
+  const resetAuthenticatedState = () => {
+    setTodoItems([]);
+    setIsLoadingItems(false);
+    setItemsError("");
+    setActionError("");
+    setRetryAction(null);
+    setSearchQuery("");
+    setStatusFilter("All");
+    setPriorityFilter("All");
+    setCategoryFilter("All");
+    setSortOption("created-desc");
+    setIsAccountSettingsOpen(false);
+    setUser(null);
+  };
+
+  const handleSessionExpired = () => {
+    setAuthNotice("Your session has expired. Please sign in again.");
+    resetAuthenticatedState();
+  };
+
+  const handlePasswordChanged = () => {
+    setAuthNotice("Password changed. Sign in with your new password.");
+    resetAuthenticatedState();
   };
 
   const handleLogout = async () => {
     setLogoutError("");
     try {
       await logout();
-      setTodoItems([]);
-      setIsLoadingItems(false);
-      setActionError("");
-      setRetryAction(null);
-      setSearchQuery("");
-      setStatusFilter("All");
-      setPriorityFilter("All");
-      setCategoryFilter("All");
-      setSortOption("created-desc");
-      setUser(null);
+      resetAuthenticatedState();
     } catch (error) {
       console.error(error);
       setLogoutError(error.message);
@@ -359,7 +379,12 @@ function App() {
   }
 
   if (!user) {
-    return <AuthForm onAuthenticated={handleAuthenticated} />;
+    return (
+      <AuthForm
+        notice={authNotice}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
   }
 
   return (
@@ -367,8 +392,17 @@ function App() {
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         <AppName />
 
-        <div className="mb-6 flex items-center justify-end gap-3">
+        <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
           <span className="text-sm text-slate-600">{user.name}</span>
+          <button
+            aria-controls="account-settings-panel"
+            aria-expanded={isAccountSettingsOpen}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            onClick={() => setIsAccountSettingsOpen((open) => !open)}
+            type="button"
+          >
+            Account settings
+          </button>
           <button
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
             onClick={handleLogout}
@@ -377,6 +411,14 @@ function App() {
             Sign out
           </button>
         </div>
+        {isAccountSettingsOpen && (
+          <ProfileSettings
+            onPasswordChanged={handlePasswordChanged}
+            onProfileUpdated={setUser}
+            onSessionExpired={handleSessionExpired}
+            user={user}
+          />
+        )}
         {logoutError && (
           <p className="mb-4 text-right text-sm text-red-600" role="alert">
             {logoutError}
