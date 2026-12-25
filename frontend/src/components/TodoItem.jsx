@@ -6,6 +6,7 @@ import {
   CheckIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
+import { formatTaskDate, getDateKey } from "../utils/taskDates";
 
 function TodoItem({
   id,
@@ -15,6 +16,8 @@ function TodoItem({
   priority,
   category,
   status,
+  isOverdue,
+  isDueToday,
   onDeleteClick,
   onCompleteClick,
   onUpdateClick,
@@ -37,7 +40,7 @@ function TodoItem({
   const handleStartEditing = () => {
     setEditValues({
       task: todoName,
-      date: todoDate?.split("T")[0] || "",
+      date: getDateKey(todoDate) || "",
       description,
       priority,
       category,
@@ -167,16 +170,22 @@ function TodoItem({
                 </p>
               )}
 
-              <div className="mt-2 flex items-center gap-2 text-sm text-slate-500">
-                <CalendarDaysIcon className="h-4 w-4" />
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                <CalendarDaysIcon className="h-4 w-4 shrink-0" />
 
                 <span>
-                  {new Date(todoDate).toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  {formatTaskDate(todoDate)}
                 </span>
+                {isOverdue && (
+                  <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+                    Overdue
+                  </span>
+                )}
+                {isDueToday && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                    Due Today
+                  </span>
+                )}
               </div>
 
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">

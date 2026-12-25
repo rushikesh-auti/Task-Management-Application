@@ -1,7 +1,9 @@
 import TodoItem from "./TodoItem";
+import { isTaskDueToday, isTaskOverdue } from "../utils/taskDates";
 
 function TodoItems({
   todoItems,
+  todayKey,
   onDeleteClick,
   onCompleteClick,
   onUpdateClick,
@@ -18,6 +20,8 @@ function TodoItems({
           priority={item.priority}
           category={item.category}
           status={item.status}
+          isOverdue={isTaskOverdue(item, todayKey)}
+          isDueToday={isTaskDueToday(item, todayKey)}
           onDeleteClick={onDeleteClick}
           onCompleteClick={onCompleteClick}
           onUpdateClick={onUpdateClick}
