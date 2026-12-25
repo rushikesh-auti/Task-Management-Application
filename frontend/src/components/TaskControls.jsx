@@ -3,11 +3,13 @@ function TaskControls({
   statusFilter,
   priorityFilter,
   categoryFilter,
+  dueDateFilter,
   sortOption,
   onSearchChange,
   onStatusChange,
   onPriorityChange,
   onCategoryChange,
+  onDueDateChange,
   onSortChange,
   onClear,
 }) {
@@ -15,11 +17,12 @@ function TaskControls({
     searchQuery ||
     statusFilter !== "All" ||
     priorityFilter !== "All" ||
-    categoryFilter !== "All";
+    categoryFilter !== "All" ||
+    dueDateFilter !== "All";
 
   return (
     <section className="mx-auto mt-6 w-full max-w-4xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-6">
         <input
           aria-label="Search tasks"
           type="search"
@@ -64,6 +67,17 @@ function TaskControls({
           <option value="Work">Work</option>
           <option value="Study">Study</option>
           <option value="Other">Other</option>
+        </select>
+
+        <select
+          aria-label="Filter by due date"
+          value={dueDateFilter}
+          onChange={(event) => onDueDateChange(event.target.value)}
+          className="rounded-xl border border-slate-300 px-3 py-2.5 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="All">All tasks</option>
+          <option value="Overdue">Overdue</option>
+          <option value="Due Today">Due today</option>
         </select>
 
         <select
