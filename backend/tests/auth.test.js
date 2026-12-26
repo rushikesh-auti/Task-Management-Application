@@ -401,6 +401,7 @@ test("task reads and mutations are isolated to the authenticated user", async ()
     .send({ task: "Private task", date: "2026-12-01" });
   assert.equal(created.status, 201);
   assert.equal(created.body.data.status, "Pending");
+  assert.equal(created.body.data.recurrence, "None");
   assert.equal(created.body.data.completed, false);
   const todoId = created.body.data._id;
 
@@ -465,6 +466,7 @@ test("task metadata and legacy completed input map to the canonical status", asy
   assert.equal(inProgress.body.data.priority, "High");
   assert.equal(inProgress.body.data.category, "Study");
   assert.equal(inProgress.body.data.status, "In Progress");
+  assert.equal(inProgress.body.data.recurrence, "None");
   assert.equal(inProgress.body.data.completed, false);
   assert.equal("completed" in todos[0].toObject({ virtuals: false }), false);
 
@@ -522,12 +524,14 @@ test("task updates whitelist fields and preserve ownership and omitted metadata"
     priority: "High",
     category: "Work",
     status: "Completed",
+    recurrence: "None",
     description: "Updated description",
   });
   assert.equal(metadataUpdate.status, 200);
   assert.equal(metadataUpdate.body.data.priority, "High");
   assert.equal(metadataUpdate.body.data.category, "Work");
   assert.equal(metadataUpdate.body.data.status, "Completed");
+  assert.equal(metadataUpdate.body.data.recurrence, "None");
   assert.equal(metadataUpdate.body.data.description, "Updated description");
   assert.equal(metadataUpdate.body.data.completed, true);
 
@@ -598,6 +602,7 @@ test("task creation and updates reject invalid text and dates", async () => {
     ["priority", "Urgent"],
     ["category", "Family"],
     ["status", "Blocked"],
+    ["recurrence", "Daily"],
     ["description", "x".repeat(5001)],
   ]) {
     const invalidField = await agent
