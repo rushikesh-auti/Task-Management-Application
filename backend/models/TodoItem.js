@@ -39,6 +39,11 @@ const todoItemSchema = new mongoose.Schema({
     enum: ["Pending", "In Progress", "Completed"],
     default: "Pending",
   },
+  recurrence: {
+    type: String,
+    enum: ["None"],
+    default: "None",
+  },
 }, {
   timestamps: true,
   toJSON: { virtuals: true },
