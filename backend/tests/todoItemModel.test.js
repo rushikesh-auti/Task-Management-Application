@@ -15,6 +15,7 @@ test("task model defaults and exposes completion as a virtual", () => {
   assert.equal(todo.priority, "Medium");
   assert.equal(todo.category, "Personal");
   assert.equal(todo.status, "Pending");
+  assert.equal(todo.recurrence, "None");
   assert.equal(todo.completed, false);
   assert.equal(TodoItem.schema.path("completed"), undefined);
   assert.equal(TodoItem.schema.virtualpath("completed") !== null, true);
@@ -39,6 +40,7 @@ test("task model validates priority, category, status, description, and date", a
     { priority: "Urgent" },
     { category: "Family" },
     { status: "Blocked" },
+    { recurrence: "Daily" },
     { description: "x".repeat(5001) },
     { date: "not-a-date" },
   ];
