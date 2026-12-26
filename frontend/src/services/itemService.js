@@ -39,6 +39,7 @@ export const addItemToServer = async ({
   priority,
   category,
   status,
+  recurrence,
 }) => {
   const response = await fetch(API_URL, {
     method: "POST",
@@ -53,6 +54,7 @@ export const addItemToServer = async ({
       priority,
       category,
       status,
+      recurrence,
     }),
   });
 
@@ -108,6 +110,7 @@ const mapServerItemToLocalItem = (serverItem) => {
     priority: serverItem.priority || "Medium",
     category: serverItem.category || "Personal",
     status,
+    recurrence: serverItem.recurrence || "None",
     createdAt: serverItem.createdAt,
     updatedAt: serverItem.updatedAt,
   };

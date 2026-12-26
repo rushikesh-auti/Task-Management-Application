@@ -7,6 +7,7 @@ function AddTodo({ onNewItem }) {
   const [priority, setPriority] = useState("Medium");
   const [category, setCategory] = useState("Personal");
   const [status, setStatus] = useState("Pending");
+  const [recurrence, setRecurrence] = useState("None");
 
   const handleAddButtonClicked = async () => {
     if (!todoName.trim() || !dueDate) return;
@@ -18,6 +19,7 @@ function AddTodo({ onNewItem }) {
       priority,
       category,
       status,
+      recurrence,
     });
     if (!succeeded) return;
 
@@ -27,6 +29,7 @@ function AddTodo({ onNewItem }) {
     setPriority("Medium");
     setCategory("Personal");
     setStatus("Pending");
+    setRecurrence("None");
   };
 
   return (
@@ -63,6 +66,15 @@ function AddTodo({ onNewItem }) {
           <option value="Pending">Pending</option>
           <option value="In Progress">In Progress</option>
           <option value="Completed">Completed</option>
+        </select>
+
+        <select
+          aria-label="Task recurrence"
+          value={recurrence}
+          onChange={(e) => setRecurrence(e.target.value)}
+          className="rounded-xl border border-gray-300 px-4 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+        >
+          <option value="None">Does not repeat</option>
         </select>
 
         <select
