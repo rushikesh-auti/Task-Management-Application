@@ -11,6 +11,7 @@ const ACCEPTED_FIELDS = new Set([
   "priority",
   "category",
   "status",
+  "recurrence",
   "completed",
 ]);
 
@@ -78,6 +79,7 @@ const validateTodoInput = (body, { partial = false } = {}) => {
     ["priority", PRIORITIES],
     ["category", CATEGORIES],
     ["status", STATUSES],
+    ["recurrence", ["None"]],
   ]) {
     if (Object.prototype.hasOwnProperty.call(body, field)) {
       if (typeof body[field] !== "string" || !allowedValues.includes(body[field])) {
