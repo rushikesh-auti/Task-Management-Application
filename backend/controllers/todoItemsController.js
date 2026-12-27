@@ -1,4 +1,9 @@
 const TodoItem = require("../models/TodoItem");
+const mongoose = require("mongoose");
+const {
+  calculateNextOccurrence,
+  validateRecurrenceConfiguration,
+} = require("../utils/recurrence");
 const MAX_TASK_LENGTH = 500;
 const MAX_DESCRIPTION_LENGTH = 5000;
 const PRIORITIES = ["Low", "Medium", "High"];
@@ -75,11 +80,23 @@ const validateTodoInput = (body, { partial = false } = {}) => {
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(body, "recurrence")) {
+    try {
+      validateRecurrenceConfiguration(body.recurrence);
+    } catch (error) {
+      if (error instanceof TypeError || error instanceof RangeError) {
+        return { error: error.message };
+      }
+      throw error;
+    }
+
+    input.recurrence = body.recurrence;
+  }
+
   for (const [field, allowedValues] of [
     ["priority", PRIORITIES],
     ["category", CATEGORIES],
     ["status", STATUSES],
-    ["recurrence", ["None"]],
   ]) {
     if (Object.prototype.hasOwnProperty.call(body, field)) {
       if (typeof body[field] !== "string" || !allowedValues.includes(body[field])) {
@@ -112,6 +129,90 @@ const validateTodoInput = (body, { partial = false } = {}) => {
   }
 
   return input;
+};
+
+const createNextOccurrence = async (todoItem) => {
+  const recurrence = validateRecurrenceConfiguration(todoItem.recurrence);
+  if (!recurrence) return null;
+
+  const nextSequence = todoItem.recurrenceSequence + 1;
+  const occurrenceFilter = {
+    recurrenceSeriesId: todoItem.recurrenceSeriesId,
+    recurrenceSequence: nextSequence,
+  };
+  const nextOccurrence = {
+    user: todoItem.user,
+    task: todoItem.task,
+    date: calculateNextOccurrence(todoItem.date, todoItem.recurrence),
+    description: todoItem.description,
+    priority: todoItem.priority,
+    category: todoItem.category,
+    status: "Pending",
+    recurrence: todoItem.recurrence,
+    recurrenceSeriesId: todoItem.recurrenceSeriesId,
+    recurrenceSequence: nextSequence,
+    generatedFrom: todoItem._id,
+  };
+
+  try {
+    return await TodoItem.findOneAndUpdate(
+      occurrenceFilter,
+      { $setOnInsert: nextOccurrence },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    );
+  } catch (error) {
+    if (!error || error.code !== 11000) throw error;
+
+    const existingOccurrence = await TodoItem.findOne(occurrenceFilter);
+    if (!existingOccurrence) throw error;
+    return existingOccurrence;
+  }
+};
+
+const ensureRecurrenceMetadata = async (todoItem) => {
+  if (todoItem.recurrenceSeriesId && Number.isInteger(todoItem.recurrenceSequence)) {
+    return todoItem;
+  }
+
+  if (todoItem.recurrenceSeriesId || todoItem.recurrenceSequence != null) {
+    throw new Error("Recurring task has incomplete series metadata.");
+  }
+
+  const initializedTodo = await TodoItem.findOneAndUpdate(
+    {
+      _id: todoItem._id,
+      user: todoItem.user,
+      recurrenceSeriesId: { $exists: false },
+      recurrenceSequence: { $exists: false },
+    },
+    {
+      $set: {
+        recurrenceSeriesId: todoItem._id,
+        recurrenceSequence: 1,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (initializedTodo) return initializedTodo;
+
+  const currentTodo = await TodoItem.findOne({
+    _id: todoItem._id,
+    user: todoItem.user,
+  });
+  if (
+    currentTodo &&
+    currentTodo.recurrenceSeriesId &&
+    Number.isInteger(currentTodo.recurrenceSequence)
+  ) {
+    return currentTodo;
+  }
+
+  throw new Error("Recurring task is missing its series metadata.");
 };
 
 const serializeTodoItem = (todoItem) => {
@@ -157,9 +258,19 @@ exports.createTodoItem = async (req, res) => {
       });
     }
 
+    const recurrence = input.recurrence === undefined ? "None" : input.recurrence;
+    const activeRecurrence = validateRecurrenceConfiguration(recurrence);
+    const seriesId = activeRecurrence ? new mongoose.Types.ObjectId() : null;
     const todoItem = await TodoItem.create({
       ...input,
       user: req.user._id,
+      ...(seriesId
+        ? {
+          _id: seriesId,
+          recurrenceSeriesId: seriesId,
+          recurrenceSequence: 1,
+        }
+        : {}),
     });
 
     res.status(201).json({
@@ -222,7 +333,7 @@ exports.updateTodoItem = async (req, res) => {
       });
     }
 
-    const todoItem = await TodoItem.findOneAndUpdate(
+    let todoItem = await TodoItem.findOneAndUpdate(
       { _id: id, user: req.user._id },
       input,
       {
@@ -236,6 +347,13 @@ exports.updateTodoItem = async (req, res) => {
         success: false,
         message: "Todo not found.",
       });
+    }
+
+    if (input.status === "Completed") {
+      if (validateRecurrenceConfiguration(todoItem.recurrence)) {
+        todoItem = await ensureRecurrenceMetadata(todoItem);
+        await createNextOccurrence(todoItem);
+      }
     }
 
     res.status(200).json({
@@ -260,15 +378,53 @@ exports.markCompleted = async (req, res) => {
       });
     }
 
-    todoItem.status = todoItem.status === "Completed" ? "Pending" : "Completed";
-    await todoItem.save();
+    const recurrence = validateRecurrenceConfiguration(todoItem.recurrence);
+    let updatedTodoItem = todoItem;
+
+    if (recurrence) {
+      updatedTodoItem = await ensureRecurrenceMetadata(updatedTodoItem);
+
+      if (todoItem.status !== "Completed") {
+        updatedTodoItem = await TodoItem.findOneAndUpdate(
+          {
+            _id: id,
+            user: req.user._id,
+            status: { $ne: "Completed" },
+          },
+          { $set: { status: "Completed" } },
+          { new: true, runValidators: true },
+        );
+      }
+
+      if (!updatedTodoItem) {
+        updatedTodoItem = await TodoItem.findOne({ _id: id, user: req.user._id });
+      }
+      if (!updatedTodoItem) {
+        return res.status(404).json({
+          success: false,
+          message: "Todo not found.",
+        });
+      }
+
+      updatedTodoItem = await ensureRecurrenceMetadata(updatedTodoItem);
+
+      if (updatedTodoItem.status !== "Completed") {
+        updatedTodoItem.status = "Completed";
+        await updatedTodoItem.save();
+      }
+
+      await createNextOccurrence(updatedTodoItem);
+    } else {
+      todoItem.status = todoItem.status === "Completed" ? "Pending" : "Completed";
+      await todoItem.save();
+    }
 
     res.status(200).json({
       success: true,
-      message: todoItem.status === "Completed"
+      message: updatedTodoItem.status === "Completed"
         ? "Task marked as completed."
         : "Task marked as pending.",
-      data: serializeTodoItem(todoItem),
+      data: serializeTodoItem(updatedTodoItem),
     });
   } catch (error) {
     handleError(res, error);
