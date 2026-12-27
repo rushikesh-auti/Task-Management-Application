@@ -22,6 +22,13 @@ test("task model defaults and exposes completion as a virtual", () => {
   assert.equal(TodoItem.schema.options.timestamps, true);
   assert.equal(TodoItem.schema.path("createdAt").instance, "Date");
   assert.equal(TodoItem.schema.path("updatedAt").instance, "Date");
+  assert.ok(
+    TodoItem.schema.indexes().some(([fields, options]) =>
+      fields.recurrenceSeriesId === 1 &&
+      fields.recurrenceSequence === 1 &&
+      options.unique === true
+    ),
+  );
 
   todo.status = "Completed";
   const json = todo.toJSON();
