@@ -20,6 +20,7 @@ function TodoItems({
           priority={item.priority}
           category={item.category}
           status={item.status}
+          recurrence={item.recurrence}
           isOverdue={isTaskOverdue(item, todayKey)}
           isDueToday={isTaskDueToday(item, todayKey)}
           onDeleteClick={onDeleteClick}

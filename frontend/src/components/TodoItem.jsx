@@ -16,6 +16,7 @@ function TodoItem({
   priority,
   category,
   status,
+  recurrence,
   isOverdue,
   isDueToday,
   onDeleteClick,
@@ -45,6 +46,7 @@ function TodoItem({
       priority,
       category,
       status,
+      recurrence,
     });
     setIsEditing(true);
   };
@@ -83,7 +85,18 @@ function TodoItem({
             className="min-h-24 w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
           />
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <select
+              aria-label="Task recurrence"
+              value={editValues.recurrence}
+              onChange={(e) =>
+                setEditValues({ ...editValues, recurrence: e.target.value })
+              }
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            >
+              <option value="None">Does not repeat</option>
+            </select>
+
             <select
               aria-label="Task priority"
               value={editValues.priority}
