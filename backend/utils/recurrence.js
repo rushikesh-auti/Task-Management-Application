@@ -1,5 +1,6 @@
 const RECURRENCE_TYPES = new Set(["Daily", "Weekly", "Monthly", "Custom"]);
 const CUSTOM_UNITS = new Set(["days", "weeks", "months"]);
+const RECURRENCE_FIELDS = new Set(["enabled", "type", "interval", "unit"]);
 const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const createUtcDate = (year, month, day) => {
@@ -60,10 +61,14 @@ const parseDate = (value) => {
   };
 };
 
-const getRecurrence = (recurrence) => {
+const validateRecurrenceConfiguration = (recurrence) => {
   if (recurrence === "None") return null;
   if (!recurrence || typeof recurrence !== "object" || Array.isArray(recurrence)) {
     throw new TypeError("A recurrence configuration is required.");
+  }
+
+  if (Object.keys(recurrence).some((field) => !RECURRENCE_FIELDS.has(field))) {
+    throw new TypeError("Unsupported recurrence configuration field.");
   }
 
   if (
@@ -115,7 +120,7 @@ const addMonths = ({ year, month, day }, interval) => {
 
 const calculateNextOccurrence = (date, recurrence) => {
   const calendarDate = parseDate(date);
-  const normalizedRecurrence = getRecurrence(recurrence);
+  const normalizedRecurrence = validateRecurrenceConfiguration(recurrence);
   if (!normalizedRecurrence) return null;
 
   let nextDate;
@@ -139,4 +144,7 @@ const calculateNextOccurrence = (date, recurrence) => {
   return nextDate;
 };
 
-module.exports = { calculateNextOccurrence };
+module.exports = {
+  calculateNextOccurrence,
+  validateRecurrenceConfiguration,
+};
