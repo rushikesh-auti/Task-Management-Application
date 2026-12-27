@@ -1,4 +1,15 @@
 const mongoose = require("mongoose");
+const { validateRecurrenceConfiguration } = require("../utils/recurrence");
+
+const isValidRecurrence = (recurrence) => {
+  try {
+    validateRecurrenceConfiguration(recurrence);
+    return true;
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) return false;
+    throw error;
+  }
+};
 
 const todoItemSchema = new mongoose.Schema({
   user: {
@@ -40,15 +51,45 @@ const todoItemSchema = new mongoose.Schema({
     default: "Pending",
   },
   recurrence: {
-    type: String,
-    enum: ["None"],
+    type: mongoose.Schema.Types.Mixed,
     default: "None",
+    validate: {
+      validator: isValidRecurrence,
+      message: "Invalid recurrence configuration.",
+    },
+  },
+  recurrenceSeriesId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "TodoItem",
+  },
+  recurrenceSequence: {
+    type: Number,
+    min: 1,
+    validate: {
+      validator: Number.isInteger,
+      message: "Recurrence sequence must be a positive integer.",
+    },
+  },
+  generatedFrom: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "TodoItem",
   },
 }, {
   timestamps: true,
   toJSON: { virtuals: true },
   toObject: { virtuals: true },
 });
+
+todoItemSchema.index(
+  { recurrenceSeriesId: 1, recurrenceSequence: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      recurrenceSeriesId: { $exists: true },
+      recurrenceSequence: { $exists: true },
+    },
+  },
+);
 
 todoItemSchema.virtual("completed").get(function getCompleted() {
   return this.status === "Completed";
