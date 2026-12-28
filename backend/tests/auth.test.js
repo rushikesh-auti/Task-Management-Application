@@ -33,6 +33,19 @@ const originalTodoMethods = {
 };
 const originalTodoSave = TodoItem.prototype.save;
 
+const valuesMatch = (actual, expected) => {
+  if (expected && typeof expected === "object" && "$exists" in expected) {
+    return (actual != null) === expected.$exists;
+  }
+  if (expected && typeof expected === "object" && "$ne" in expected) {
+    return !valuesMatch(actual, expected.$ne);
+  }
+  if (actual == null || expected == null) return actual === expected;
+  return actual.toString() === expected.toString();
+};
+const matchesTodo = (todo, query) =>
+  Object.entries(query).every(([field, value]) => valuesMatch(todo[field], value));
+
 before(async () => {
   User.create = async (data) => {
     if (users.some((user) => user.email === data.email)) {
@@ -103,10 +116,7 @@ before(async () => {
     sort: async () => todos.filter((todo) => todo.user.toString() === query.user.toString()),
   });
   TodoItem.findOne = async (query) =>
-    todos.find((todo) =>
-      todo._id.toString() === query._id.toString() &&
-      todo.user.toString() === query.user.toString()
-    ) || null;
+    todos.find((todo) => matchesTodo(todo, query)) || null;
   TodoItem.findOneAndDelete = async (query) => {
     const index = todos.findIndex((todo) =>
       todo._id.toString() === query._id.toString() &&
@@ -114,13 +124,22 @@ before(async () => {
     );
     return index === -1 ? null : todos.splice(index, 1)[0];
   };
-  TodoItem.findOneAndUpdate = async (query, update) => {
-    const todo = todos.find((item) =>
-      item._id.toString() === query._id.toString() &&
-      item.user.toString() === query.user.toString()
-    );
+  TodoItem.findOneAndUpdate = async (query, update, options = {}) => {
+    let todo = todos.find((item) => matchesTodo(item, query));
     if (todo) {
-      Object.assign(todo, update);
+      if (update.$set) Object.assign(todo, update.$set);
+      if (!update.$set && !update.$setOnInsert) Object.assign(todo, update);
+    } else if (options.upsert) {
+      const insertFields = Object.fromEntries(
+        Object.entries(query).filter(([, value]) =>
+          !value || typeof value !== "object" || !Object.keys(value).some((key) => key.startsWith("$"))
+        ),
+      );
+      todo = new TodoItem({
+        ...insertFields,
+        ...(update.$setOnInsert || {}),
+      });
+      todos.push(todo);
     }
     return todo || null;
   };
@@ -444,6 +463,139 @@ test("task reads and mutations are isolated to the authenticated user", async ()
   const deleted = await owner.delete(`/api/todo/${todoId}`);
   assert.equal(deleted.status, 200);
   assert.equal((await owner.get("/api/todo")).body.count, 0);
+});
+
+test("completing a recurring task creates one pending occurrence and preserves its series", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  const otherUser = request.agent(app);
+  await register(owner, { email: "recurrence-owner@example.com" });
+  await register(otherUser, { email: "recurrence-other@example.com" });
+
+  const created = await owner.post("/api/todo").send({
+    task: "Prepare report",
+    date: "2026-02-27",
+    description: "Quarterly report",
+    priority: "High",
+    category: "Work",
+    recurrence: { type: "Custom", interval: 2, unit: "days" },
+  });
+  assert.equal(created.status, 201);
+  const original = created.body.data;
+
+  const forbidden = await otherUser.put(`/api/todo/${original._id}/completed`);
+  assert.equal(forbidden.status, 404);
+  assert.equal(todos.length, 1);
+
+  const completed = await owner.put(`/api/todo/${original._id}/completed`);
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.status, "Completed");
+
+  const nextOccurrence = todos.find(
+    (todo) => todo.generatedFrom?.toString() === original._id,
+  );
+  assert.ok(nextOccurrence);
+  assert.equal(todos.length, 2);
+  assert.equal(todos[0].status, "Completed");
+  assert.equal(nextOccurrence.status, "Pending");
+  assert.equal(nextOccurrence.date.toISOString().slice(0, 10), "2026-03-01");
+  assert.equal(nextOccurrence.task, original.task);
+  assert.equal(nextOccurrence.description, original.description);
+  assert.equal(nextOccurrence.priority, original.priority);
+  assert.equal(nextOccurrence.category, original.category);
+  assert.deepEqual(nextOccurrence.recurrence, original.recurrence);
+  assert.equal(nextOccurrence.user.toString(), todos[0].user.toString());
+  assert.equal(
+    nextOccurrence.recurrenceSeriesId.toString(),
+    original.recurrenceSeriesId,
+  );
+  assert.equal(nextOccurrence.recurrenceSequence, 2);
+  assert.equal(nextOccurrence.generatedFrom.toString(), original._id);
+});
+
+test("repeated and concurrent recurring completion requests create no duplicates", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  await register(owner, { email: "concurrent-owner@example.com" });
+
+  const created = await owner.post("/api/todo").send({
+    task: "Review build",
+    date: "2026-12-31",
+    recurrence: { type: "Daily" },
+  });
+  assert.equal(created.status, 201);
+  const completionUrl = `/api/todo/${created.body.data._id}/completed`;
+
+  const responses = await Promise.all([
+    owner.put(completionUrl),
+    owner.put(completionUrl),
+  ]);
+  assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+  assert.equal(todos.length, 2);
+  assert.equal(todos[0].status, "Completed");
+  assert.equal(todos[1].status, "Pending");
+  assert.equal(todos[1].recurrenceSequence, 2);
+
+  const repeated = await owner.put(completionUrl);
+  assert.equal(repeated.status, 200);
+  assert.equal(repeated.body.data.status, "Completed");
+  assert.equal(todos.length, 2);
+});
+
+test("one-time and disabled recurrence tasks do not generate occurrences", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  await register(owner, { email: "one-time-owner@example.com" });
+
+  const oneTime = await owner.post("/api/todo").send({
+    task: "One-time task",
+    date: "2026-12-01",
+  });
+  const disabled = await owner.post("/api/todo").send({
+    task: "Disabled recurring task",
+    date: "2026-12-02",
+    recurrence: { enabled: false },
+  });
+  assert.equal(oneTime.status, 201);
+  assert.equal(disabled.status, 201);
+
+  await owner.put(`/api/todo/${oneTime.body.data._id}/completed`);
+  await owner.put(`/api/todo/${disabled.body.data._id}/completed`);
+  assert.equal(todos.length, 2);
+
+  const toggledBack = await owner.put(`/api/todo/${oneTime.body.data._id}/completed`);
+  assert.equal(toggledBack.body.data.status, "Pending");
+  assert.equal(todos.length, 2);
+});
+
+test("recurrence enabled on an existing task receives series metadata and generates on status update", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  await register(owner, { email: "updated-recurrence-owner@example.com" });
+
+  const created = await owner.post("/api/todo").send({
+    task: "Plan sprint",
+    date: "2026-12-01",
+  });
+  const configured = await owner.put(`/api/todo/${created.body.data._id}`).send({
+    recurrence: { type: "Weekly", interval: 2 },
+  });
+  assert.equal(configured.status, 200);
+
+  const completed = await owner.put(`/api/todo/${created.body.data._id}`).send({
+    status: "Completed",
+  });
+  assert.equal(completed.status, 200);
+  assert.equal(completed.body.data.status, "Completed");
+  assert.equal(completed.body.data.recurrenceSeriesId, created.body.data._id);
+  assert.equal(completed.body.data.recurrenceSequence, 1);
+  assert.equal(todos.length, 2);
+  assert.equal(todos[1].date.toISOString().slice(0, 10), "2026-12-15");
+  assert.equal(todos[1].generatedFrom.toString(), created.body.data._id);
 });
 
 test("task metadata and legacy completed input map to the canonical status", async () => {
