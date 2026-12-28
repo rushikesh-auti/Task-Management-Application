@@ -9,6 +9,26 @@ function AddTodo({ onNewItem }) {
   const [status, setStatus] = useState("Pending");
   const [recurrence, setRecurrence] = useState("None");
 
+  const handleRecurrenceChange = (type) => {
+    if (type === "None") {
+      setRecurrence("None");
+      return;
+    }
+
+    const unitByType = {
+      Daily: "days",
+      Weekly: "weeks",
+      Monthly: "months",
+    };
+    setRecurrence((current) => ({
+      type,
+      interval: current === "None" ? 1 : current.interval,
+      unit: type === "Custom"
+        ? (current === "None" ? "days" : current.unit)
+        : unitByType[type],
+    }));
+  };
+
   const handleAddButtonClicked = async () => {
     if (!todoName.trim() || !dueDate) return;
 
@@ -68,14 +88,60 @@ function AddTodo({ onNewItem }) {
           <option value="Completed">Completed</option>
         </select>
 
-        <select
-          aria-label="Task recurrence"
-          value={recurrence}
-          onChange={(e) => setRecurrence(e.target.value)}
-          className="rounded-xl border border-gray-300 px-4 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-        >
-          <option value="None">Does not repeat</option>
-        </select>
+        <div className="grid gap-3 sm:grid-cols-3 md:col-span-2">
+          <select
+            aria-label="Task recurrence"
+            value={recurrence === "None" ? "None" : recurrence.type}
+            onChange={(e) => handleRecurrenceChange(e.target.value)}
+            className="rounded-xl border border-gray-300 px-4 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+          >
+            <option value="None">Does not repeat</option>
+            <option value="Daily">Daily</option>
+            <option value="Weekly">Weekly</option>
+            <option value="Monthly">Monthly</option>
+            <option value="Custom">Custom</option>
+          </select>
+
+          {recurrence !== "None" && (
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <span className="shrink-0 text-sm text-gray-600">Repeat every</span>
+              <input
+                aria-label="Recurrence interval"
+                type="number"
+                min="1"
+                step="1"
+                value={recurrence.interval}
+                onChange={(e) => {
+                  const interval = Number(e.target.value);
+                  setRecurrence({
+                    ...recurrence,
+                    interval:
+                      Number.isInteger(interval) && interval > 0 ? interval : 1,
+                  });
+                }}
+                className="w-20 rounded-xl border border-gray-300 px-3 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+              />
+              {recurrence.type === "Custom" ? (
+                <select
+                  aria-label="Custom recurrence unit"
+                  value={recurrence.unit}
+                  onChange={(e) =>
+                    setRecurrence({ ...recurrence, unit: e.target.value })
+                  }
+                  className="min-w-0 flex-1 rounded-xl border border-gray-300 px-3 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+                >
+                  <option value="days">days</option>
+                  <option value="weeks">weeks</option>
+                  <option value="months">months</option>
+                </select>
+              ) : (
+                <span className="text-sm text-gray-600">
+                  {recurrence.unit}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
 
         <select
           aria-label="Task priority"
