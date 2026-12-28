@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  ArrowPathIcon,
   CalendarDaysIcon,
   PencilSquareIcon,
   TrashIcon,
@@ -7,6 +8,27 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { formatTaskDate, getDateKey } from "../utils/taskDates";
+
+const getRecurrenceLabel = (recurrence) => {
+  if (!recurrence || recurrence === "None") return null;
+
+  const interval = recurrence.interval;
+  if (recurrence.type === "Custom") {
+    const unit = interval === 1
+      ? recurrence.unit.slice(0, -1)
+      : recurrence.unit;
+    return `Every ${interval} ${unit}`;
+  }
+
+  if (interval === 1) return `Repeats ${recurrence.type.toLowerCase()}`;
+
+  const unitByType = {
+    Daily: "days",
+    Weekly: "weeks",
+    Monthly: "months",
+  };
+  return `Every ${interval} ${unitByType[recurrence.type]}`;
+};
 
 function TodoItem({
   id,
@@ -46,9 +68,35 @@ function TodoItem({
       priority,
       category,
       status,
-      recurrence,
+      recurrence: recurrence || "None",
     });
     setIsEditing(true);
+  };
+
+  const handleRecurrenceChange = (type) => {
+    if (type === "None") {
+      setEditValues({ ...editValues, recurrence: "None" });
+      return;
+    }
+
+    const unitByType = {
+      Daily: "days",
+      Weekly: "weeks",
+      Monthly: "months",
+    };
+    const currentRecurrence = editValues.recurrence;
+    setEditValues({
+      ...editValues,
+      recurrence: {
+        type,
+        interval: currentRecurrence === "None" ? 1 : currentRecurrence.interval,
+        unit: type === "Custom"
+          ? (currentRecurrence === "None"
+            ? "days"
+            : currentRecurrence.unit)
+          : unitByType[type],
+      },
+    });
   };
 
   return (
@@ -88,13 +136,19 @@ function TodoItem({
           <div className="grid gap-3 sm:grid-cols-4">
             <select
               aria-label="Task recurrence"
-              value={editValues.recurrence}
-              onChange={(e) =>
-                setEditValues({ ...editValues, recurrence: e.target.value })
+              value={
+                editValues.recurrence === "None"
+                  ? "None"
+                  : editValues.recurrence.type
               }
+              onChange={(e) => handleRecurrenceChange(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
             >
               <option value="None">Does not repeat</option>
+              <option value="Daily">Daily</option>
+              <option value="Weekly">Weekly</option>
+              <option value="Monthly">Monthly</option>
+              <option value="Custom">Custom</option>
             </select>
 
             <select
@@ -137,6 +191,59 @@ function TodoItem({
               <option value="Completed">Completed</option>
             </select>
           </div>
+
+          {editValues.recurrence !== "None" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="shrink-0 text-sm text-slate-600">
+                Repeat every
+              </span>
+              <input
+                aria-label="Recurrence interval"
+                type="number"
+                min="1"
+                step="1"
+                value={editValues.recurrence.interval}
+                onChange={(e) => {
+                  const interval = Number(e.target.value);
+                  setEditValues({
+                    ...editValues,
+                    recurrence: {
+                      ...editValues.recurrence,
+                      interval:
+                        Number.isInteger(interval) && interval > 0
+                          ? interval
+                          : 1,
+                    },
+                  });
+                }}
+                className="w-20 rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+              />
+              {editValues.recurrence.type === "Custom" ? (
+                <select
+                  aria-label="Custom recurrence unit"
+                  value={editValues.recurrence.unit}
+                  onChange={(e) =>
+                    setEditValues({
+                      ...editValues,
+                      recurrence: {
+                        ...editValues.recurrence,
+                        unit: e.target.value,
+                      },
+                    })
+                  }
+                  className="rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+                >
+                  <option value="days">days</option>
+                  <option value="weeks">weeks</option>
+                  <option value="months">months</option>
+                </select>
+              ) : (
+                <span className="text-sm text-slate-600">
+                  {editValues.recurrence.unit}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3">
             <button
@@ -189,6 +296,12 @@ function TodoItem({
                 <span>
                   {formatTaskDate(todoDate)}
                 </span>
+                {getRecurrenceLabel(recurrence) && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">
+                    <ArrowPathIcon className="h-3.5 w-3.5" />
+                    {getRecurrenceLabel(recurrence)}
+                  </span>
+                )}
                 {isOverdue && (
                   <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
                     Overdue
