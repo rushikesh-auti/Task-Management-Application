@@ -217,12 +217,21 @@ function App() {
     });
   };
 
+  const reloadItems = () => {
+    setItemsError("");
+    setIsLoadingItems(true);
+    setItemsLoadAttempt((attempt) => attempt + 1);
+  };
+
   const handleMarkCompleted = async (id) => {
     return runTaskAction(async () => {
       const updatedItem = await markItemCompletedOnServer(id);
       setTodoItems((prev) =>
         prev.map((item) => (item.id === id ? updatedItem : item)),
       );
+      if (updatedItem.recurrence !== "None") {
+        reloadItems();
+      }
     });
   };
 
@@ -232,6 +241,12 @@ function App() {
       setTodoItems((prev) =>
         prev.map((item) => (item.id === id ? updatedItem : item)),
       );
+      if (
+        updatedItem.recurrence !== "None" &&
+        updatedItem.status === "Completed"
+      ) {
+        reloadItems();
+      }
     });
   };
 
