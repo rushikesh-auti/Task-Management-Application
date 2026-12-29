@@ -1,9 +1,9 @@
 const mongoose = require("mongoose");
-const { validateRecurrenceConfiguration } = require("../utils/recurrence");
+const { normalizeRecurrenceConfiguration } = require("../utils/recurrence");
 
 const isValidRecurrence = (recurrence) => {
   try {
-    validateRecurrenceConfiguration(recurrence);
+    normalizeRecurrenceConfiguration(recurrence);
     return true;
   } catch (error) {
     if (error instanceof TypeError || error instanceof RangeError) return false;
@@ -78,6 +78,21 @@ const todoItemSchema = new mongoose.Schema({
   timestamps: true,
   toJSON: { virtuals: true },
   toObject: { virtuals: true },
+});
+
+todoItemSchema.pre("validate", function normalizeRecurrence() {
+  try {
+    this.recurrence =
+      normalizeRecurrenceConfiguration(
+        this.recurrence === undefined ? "None" : this.recurrence,
+      );
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) {
+      this.invalidate("recurrence", error.message);
+      return;
+    }
+    throw error;
+  }
 });
 
 todoItemSchema.index(
