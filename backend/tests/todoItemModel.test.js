@@ -37,6 +37,28 @@ test("task model defaults and exposes completion as a virtual", () => {
   assert.equal("completed" in todo.toObject({ virtuals: false }), false);
 });
 
+test("task model stores normalized recurrence and defaults missing recurrence", async () => {
+  const base = {
+    user: new mongoose.Types.ObjectId(),
+    task: "Recurring task",
+    date: "2026-12-20",
+  };
+  const daily = new TodoItem({
+    ...base,
+    recurrence: { type: "Daily" },
+  });
+  await daily.validate();
+  assert.deepEqual(daily.recurrence, {
+    type: "Daily",
+    unit: "days",
+    interval: 1,
+  });
+
+  const legacy = new TodoItem(base);
+  await legacy.validate();
+  assert.equal(legacy.recurrence, "None");
+});
+
 test("task model validates priority, category, status, description, and date", async () => {
   const base = {
     user: new mongoose.Types.ObjectId(),
