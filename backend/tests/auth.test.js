@@ -483,6 +483,11 @@ test("completing a recurring task creates one pending occurrence and preserves i
   });
   assert.equal(created.status, 201);
   const original = created.body.data;
+  assert.deepEqual(original.recurrence, {
+    type: "Custom",
+    unit: "days",
+    interval: 2,
+  });
 
   const forbidden = await otherUser.put(`/api/todo/${original._id}/completed`);
   assert.equal(forbidden.status, 404);
@@ -526,6 +531,11 @@ test("repeated and concurrent recurring completion requests create no duplicates
     recurrence: { type: "Daily" },
   });
   assert.equal(created.status, 201);
+  assert.deepEqual(created.body.data.recurrence, {
+    type: "Daily",
+    unit: "days",
+    interval: 1,
+  });
   const completionUrl = `/api/todo/${created.body.data._id}/completed`;
 
   const responses = await Promise.all([
@@ -561,14 +571,41 @@ test("one-time and disabled recurrence tasks do not generate occurrences", async
   });
   assert.equal(oneTime.status, 201);
   assert.equal(disabled.status, 201);
+  assert.equal(disabled.body.data.recurrence, "None");
+
+  const legacyUser = users.find(
+    (user) => user.email === "one-time-owner@example.com",
+  );
+  todos.push({
+    _id: "legacy-missing-recurrence",
+    user: legacyUser._id,
+    task: "Legacy task",
+    date: new Date("2026-12-03T00:00:00.000Z"),
+    status: "Pending",
+    toObject() {
+      return {
+        _id: this._id,
+        user: this.user,
+        task: this.task,
+        date: this.date,
+        status: this.status,
+      };
+    },
+  });
+  const listed = await owner.get("/api/todo");
+  assert.equal(
+    listed.body.data.find((item) => item._id === "legacy-missing-recurrence")
+      .recurrence,
+    "None",
+  );
 
   await owner.put(`/api/todo/${oneTime.body.data._id}/completed`);
   await owner.put(`/api/todo/${disabled.body.data._id}/completed`);
-  assert.equal(todos.length, 2);
+  assert.equal(todos.length, 3);
 
   const toggledBack = await owner.put(`/api/todo/${oneTime.body.data._id}/completed`);
   assert.equal(toggledBack.body.data.status, "Pending");
-  assert.equal(todos.length, 2);
+  assert.equal(todos.length, 3);
 });
 
 test("recurrence enabled on an existing task receives series metadata and generates on status update", async () => {
@@ -585,6 +622,11 @@ test("recurrence enabled on an existing task receives series metadata and genera
     recurrence: { type: "Weekly", interval: 2 },
   });
   assert.equal(configured.status, 200);
+  assert.deepEqual(configured.body.data.recurrence, {
+    type: "Weekly",
+    unit: "weeks",
+    interval: 2,
+  });
 
   const completed = await owner.put(`/api/todo/${created.body.data._id}`).send({
     status: "Completed",
@@ -734,6 +776,34 @@ test("task creation and updates reject invalid text and dates", async () => {
   const agent = request.agent(app);
   await register(agent);
 
+  const missingDate = await agent
+    .post("/api/todo")
+    .send({ task: "Missing date" });
+  assert.equal(missingDate.status, 400);
+  assert.equal(missingDate.body.message, "A valid date is required.");
+
+  const emptyDate = await agent
+    .post("/api/todo")
+    .send({ task: "Empty date", date: "" });
+  assert.equal(emptyDate.status, 400);
+
+  const validDateOnly = await agent
+    .post("/api/todo")
+    .send({ task: "Date-only task", date: "2026-12-20" });
+  assert.equal(validDateOnly.status, 201);
+  assert.equal(validDateOnly.body.data.date.slice(0, 10), "2026-12-20");
+
+  for (const [date, expected] of [
+    ["2026-12-20T09:30:00.000Z", "2026-12-20T09:30:00.000Z"],
+    ["2026-12-20T09:30:00+05:30", "2026-12-20T04:00:00.000Z"],
+  ]) {
+    const validDateTime = await agent
+      .post("/api/todo")
+      .send({ task: "Date-time task", date });
+    assert.equal(validDateTime.status, 201);
+    assert.equal(new Date(validDateTime.body.data.date).toISOString(), expected);
+  }
+
   const whitespaceTask = await agent
     .post("/api/todo")
     .send({ task: "   ", date: "2026-12-01" });
@@ -747,8 +817,33 @@ test("task creation and updates reject invalid text and dates", async () => {
   const invalidDate = await agent
     .post("/api/todo")
     .send({ task: "Valid task", date: "2026-02-30" });
-  assert.equal(invalidDate.status, 400);
-  assert.equal(invalidDate.body.message, "A valid date is required.");
+  const invalidDates = [
+    invalidDate,
+    await agent.post("/api/todo").send({
+      task: "Invalid date-time",
+      date: "2026-02-30T00:00:00Z",
+    }),
+    await agent.post("/api/todo").send({
+      task: "Invalid month",
+      date: "2026-13-01",
+    }),
+    await agent.post("/api/todo").send({
+      task: "Invalid day",
+      date: "2026-12-00",
+    }),
+    await agent.post("/api/todo").send({
+      task: "Malformed date-time",
+      date: "2026-12-20T25:00:00Z",
+    }),
+    await agent.post("/api/todo").send({
+      task: "Malformed timezone",
+      date: "2026-12-20T10:30:00+99:00",
+    }),
+  ];
+  for (const response of invalidDates) {
+    assert.equal(response.status, 400);
+    assert.equal(response.body.message, "A valid date is required.");
+  }
 
   for (const [field, value] of [
     ["priority", "Urgent"],
@@ -771,11 +866,30 @@ test("task creation and updates reject invalid text and dates", async () => {
   const created = await agent
     .post("/api/todo")
     .send({ task: "Valid task", date: "2026-12-01" });
+  const updateWithoutDate = await agent
+    .put(`/api/todo/${created.body.data._id}`)
+    .send({ task: "Updated without a date" });
+  assert.equal(updateWithoutDate.status, 200);
+
+  const validDateTimeUpdate = await agent
+    .put(`/api/todo/${created.body.data._id}`)
+    .send({ date: "2026-12-21T10:15:00Z" });
+  assert.equal(validDateTimeUpdate.status, 200);
+  assert.equal(
+    new Date(validDateTimeUpdate.body.data.date).toISOString(),
+    "2026-12-21T10:15:00.000Z",
+  );
+
   const invalidUpdate = await agent
     .put(`/api/todo/${created.body.data._id}`)
-    .send({ task: "Updated task", date: "2026-02-30" });
+    .send({ task: "Updated task", date: "2026-02-30T00:00:00Z" });
   assert.equal(invalidUpdate.status, 400);
   assert.equal(invalidUpdate.body.message, "A valid date is required.");
+
+  const emptyDateUpdate = await agent
+    .put(`/api/todo/${created.body.data._id}`)
+    .send({ date: " " });
+  assert.equal(emptyDateUpdate.status, 400);
 
   const invalidStatusUpdate = await agent
     .put(`/api/todo/${created.body.data._id}`)
