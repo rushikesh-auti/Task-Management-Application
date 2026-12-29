@@ -32,7 +32,11 @@ const parseDate = (value) => {
 
   if (dateOnlyMatch) {
     const [, year, month, day] = dateOnlyMatch;
-    const parsedDate = createUtcDate(Number(year), Number(month) - 1, Number(day));
+    const parsedDate = createUtcDate(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+    );
 
     if (
       parsedDate.getUTCFullYear() !== Number(year) ||
@@ -61,9 +65,13 @@ const parseDate = (value) => {
   };
 };
 
-const validateRecurrenceConfiguration = (recurrence) => {
-  if (recurrence === "None") return null;
-  if (!recurrence || typeof recurrence !== "object" || Array.isArray(recurrence)) {
+const normalizeRecurrenceConfiguration = (recurrence) => {
+  if (recurrence === "None") return "None";
+  if (
+    !recurrence ||
+    typeof recurrence !== "object" ||
+    Array.isArray(recurrence)
+  ) {
     throw new TypeError("A recurrence configuration is required.");
   }
 
@@ -78,19 +86,24 @@ const validateRecurrenceConfiguration = (recurrence) => {
     throw new TypeError("Recurrence enabled must be a boolean.");
   }
 
-  if (recurrence.enabled === false || recurrence.type === "None") return null;
+  if (recurrence.enabled === false || recurrence.type === "None") return "None";
 
   if (!RECURRENCE_TYPES.has(recurrence.type)) {
     throw new TypeError("Invalid recurrence type.");
   }
 
   if (recurrence.type === "Custom" && !CUSTOM_UNITS.has(recurrence.unit)) {
-    throw new TypeError("Custom recurrence unit must be days, weeks, or months.");
+    throw new TypeError(
+      "Custom recurrence unit must be days, weeks, or months.",
+    );
   }
 
-  const interval = recurrence.interval === undefined
-    ? (recurrence.type === "Custom" ? null : 1)
-    : recurrence.interval;
+  const interval =
+    recurrence.interval === undefined
+      ? recurrence.type === "Custom"
+        ? null
+        : 1
+      : recurrence.interval;
 
   if (!Number.isInteger(interval) || interval <= 0) {
     throw new RangeError("Recurrence interval must be a positive integer.");
@@ -98,37 +111,52 @@ const validateRecurrenceConfiguration = (recurrence) => {
 
   return {
     type: recurrence.type,
-    unit: recurrence.type === "Custom"
-      ? recurrence.unit
-      : recurrence.type === "Daily"
-        ? "days"
-        : recurrence.type === "Weekly"
-          ? "weeks"
-          : "months",
+    unit:
+      recurrence.type === "Custom"
+        ? recurrence.unit
+        : recurrence.type === "Daily"
+          ? "days"
+          : recurrence.type === "Weekly"
+            ? "weeks"
+            : "months",
     interval,
   };
+};
+
+const validateRecurrenceConfiguration = (recurrence) => {
+  const normalized = normalizeRecurrenceConfiguration(recurrence);
+  return normalized === "None" ? null : normalized;
 };
 
 const addMonths = ({ year, month, day }, interval) => {
   const targetMonthIndex = year * 12 + month + interval;
   const targetYear = Math.floor(targetMonthIndex / 12);
   const targetMonth = targetMonthIndex - targetYear * 12;
-  const lastDayOfTargetMonth = createUtcDate(targetYear, targetMonth + 1, 0).getUTCDate();
+  const lastDayOfTargetMonth = createUtcDate(
+    targetYear,
+    targetMonth + 1,
+    0,
+  ).getUTCDate();
 
-  return createUtcDate(targetYear, targetMonth, Math.min(day, lastDayOfTargetMonth));
+  return createUtcDate(
+    targetYear,
+    targetMonth,
+    Math.min(day, lastDayOfTargetMonth),
+  );
 };
 
 const calculateNextOccurrence = (date, recurrence) => {
   const calendarDate = parseDate(date);
-  const normalizedRecurrence = validateRecurrenceConfiguration(recurrence);
-  if (!normalizedRecurrence) return null;
+  const normalizedRecurrence = normalizeRecurrenceConfiguration(recurrence);
+  if (normalizedRecurrence === "None") return null;
 
   let nextDate;
 
   if (normalizedRecurrence.unit === "months") {
     nextDate = addMonths(calendarDate, normalizedRecurrence.interval);
   } else {
-    const daysToAdd = normalizedRecurrence.interval *
+    const daysToAdd =
+      normalizedRecurrence.interval *
       (normalizedRecurrence.unit === "weeks" ? 7 : 1);
     nextDate = createUtcDate(
       calendarDate.year,
@@ -138,7 +166,9 @@ const calculateNextOccurrence = (date, recurrence) => {
   }
 
   if (!Number.isFinite(nextDate.getTime())) {
-    throw new RangeError("The calculated date is outside the supported date range.");
+    throw new RangeError(
+      "The calculated date is outside the supported date range.",
+    );
   }
 
   return nextDate;
@@ -146,5 +176,6 @@ const calculateNextOccurrence = (date, recurrence) => {
 
 module.exports = {
   calculateNextOccurrence,
+  normalizeRecurrenceConfiguration,
   validateRecurrenceConfiguration,
 };
