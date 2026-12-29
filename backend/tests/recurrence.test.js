@@ -1,9 +1,39 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
-const { calculateNextOccurrence } = require("../utils/recurrence");
+const {
+  calculateNextOccurrence,
+  normalizeRecurrenceConfiguration,
+} = require("../utils/recurrence");
 
 const dateKey = (date) => date.toISOString().slice(0, 10);
+
+test("normalizes standard recurrence types with a default interval of one", () => {
+  for (const [type, unit] of [
+    ["Daily", "days"],
+    ["Weekly", "weeks"],
+    ["Monthly", "months"],
+  ]) {
+    assert.deepEqual(normalizeRecurrenceConfiguration({ type }), {
+      type,
+      unit,
+      interval: 1,
+    });
+  }
+});
+
+test("normalizes custom recurrence with each supported unit", () => {
+  for (const unit of ["days", "weeks", "months"]) {
+    assert.deepEqual(
+      normalizeRecurrenceConfiguration({
+        type: "Custom",
+        interval: 2,
+        unit,
+      }),
+      { type: "Custom", unit, interval: 2 },
+    );
+  }
+});
 
 test("calculates daily and weekly recurrence by calendar day", () => {
   assert.equal(
@@ -18,19 +48,23 @@ test("calculates daily and weekly recurrence by calendar day", () => {
 
 test("calculates custom day and week intervals", () => {
   assert.equal(
-    dateKey(calculateNextOccurrence("2026-01-30", {
-      type: "Custom",
-      interval: 3,
-      unit: "days",
-    })),
+    dateKey(
+      calculateNextOccurrence("2026-01-30", {
+        type: "Custom",
+        interval: 3,
+        unit: "days",
+      }),
+    ),
     "2026-02-02",
   );
   assert.equal(
-    dateKey(calculateNextOccurrence("2026-12-30", {
-      type: "Custom",
-      interval: 2,
-      unit: "weeks",
-    })),
+    dateKey(
+      calculateNextOccurrence("2026-12-30", {
+        type: "Custom",
+        interval: 2,
+        unit: "weeks",
+      }),
+    ),
     "2027-01-13",
   );
 });
@@ -64,11 +98,13 @@ test("handles leap-year, non-leap-year, and year transitions", () => {
     "2027-01-31",
   );
   assert.equal(
-    dateKey(calculateNextOccurrence("2024-12-31", {
-      type: "Custom",
-      interval: 2,
-      unit: "months",
-    })),
+    dateKey(
+      calculateNextOccurrence("2024-12-31", {
+        type: "Custom",
+        interval: 2,
+        unit: "months",
+      }),
+    ),
     "2025-02-28",
   );
 });
@@ -87,27 +123,34 @@ test("rejects invalid dates and recurrence configurations", () => {
     /recurrence configuration is required/,
   );
   assert.throws(
-    () => calculateNextOccurrence("2026-01-01", { type: "Custom", unit: "days" }),
+    () =>
+      calculateNextOccurrence("2026-01-01", { type: "Custom", unit: "days" }),
     /positive integer/,
   );
   assert.throws(
-    () => calculateNextOccurrence("2026-01-01", {
-      type: "Custom",
-      interval: 1,
-      unit: "years",
-    }),
+    () =>
+      calculateNextOccurrence("2026-01-01", {
+        type: "Custom",
+        interval: 1,
+        unit: "years",
+      }),
     /unit must be days, weeks, or months/,
   );
   assert.throws(
     () => calculateNextOccurrence("2026-01-01", { type: "Daily", interval: 0 }),
     /positive integer/,
   );
+  for (const interval of [-1, 1.5, "2"]) {
+    assert.throws(
+      () => normalizeRecurrenceConfiguration({ type: "Weekly", interval }),
+      /positive integer/,
+    );
+  }
 });
 
 test("returns null when recurrence is disabled", () => {
-  assert.equal(calculateNextOccurrence("2026-01-01", "None"), null);
-  assert.equal(
-    calculateNextOccurrence("2026-01-01", { enabled: false }),
-    null,
-  );
+  for (const recurrence of ["None", { enabled: false }, { type: "None" }]) {
+    assert.equal(normalizeRecurrenceConfiguration(recurrence), "None");
+    assert.equal(calculateNextOccurrence("2026-01-01", recurrence), null);
+  }
 });
