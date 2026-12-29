@@ -2,13 +2,17 @@ const TodoItem = require("../models/TodoItem");
 const mongoose = require("mongoose");
 const {
   calculateNextOccurrence,
-  validateRecurrenceConfiguration,
+  normalizeRecurrenceConfiguration,
 } = require("../utils/recurrence");
 const MAX_TASK_LENGTH = 500;
 const MAX_DESCRIPTION_LENGTH = 5000;
 const PRIORITIES = ["Low", "Medium", "High"];
 const CATEGORIES = ["Personal", "Work", "Study", "Other"];
 const STATUSES = ["Pending", "In Progress", "Completed"];
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_DATE_PREFIX_PATTERN = /^(\d{4})-(\d{2})-(\d{2})/;
+const ISO_DATE_TIME_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?$/i;
 const ACCEPTED_FIELDS = new Set([
   "task",
   "date",
@@ -19,6 +23,81 @@ const ACCEPTED_FIELDS = new Set([
   "recurrence",
   "completed",
 ]);
+
+const isValidCalendarDate = (year, month, day) => {
+  if (month < 1 || month > 12) return false;
+
+  const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [
+    31,
+    isLeapYear ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ];
+  return day >= 1 && day <= daysInMonth[month - 1];
+};
+
+const isValidTodoDate = (value) => {
+  if (typeof value !== "string" || !value.trim()) return false;
+
+  const date = value.trim();
+  const dateOnlyMatch = date.match(ISO_DATE_PATTERN);
+  if (dateOnlyMatch) {
+    return isValidCalendarDate(
+      Number(dateOnlyMatch[1]),
+      Number(dateOnlyMatch[2]),
+      Number(dateOnlyMatch[3]),
+    );
+  }
+
+  const datePrefixMatch = date.match(ISO_DATE_PREFIX_PATTERN);
+  if (!datePrefixMatch) {
+    return Number.isFinite(Date.parse(date));
+  }
+
+  const [, year, month, day] = datePrefixMatch;
+  if (!isValidCalendarDate(Number(year), Number(month), Number(day))) {
+    return false;
+  }
+
+  if (date.charAt(10).toUpperCase() !== "T") {
+    return Number.isFinite(Date.parse(date));
+  }
+
+  const dateTimeMatch = date.match(ISO_DATE_TIME_PATTERN);
+  if (!dateTimeMatch) return false;
+
+  const hour = Number(dateTimeMatch[4]);
+  const minute = Number(dateTimeMatch[5]);
+  const second = dateTimeMatch[6] === undefined
+    ? 0
+    : Number(dateTimeMatch[6]);
+  const fraction = dateTimeMatch[7];
+  const isEndOfDay =
+    hour === 24 &&
+    minute === 0 &&
+    second === 0 &&
+    (!fraction || /^0+$/.test(fraction));
+  if ((hour > 23 && !isEndOfDay) || minute > 59 || second > 59) {
+    return false;
+  }
+
+  const timezone = dateTimeMatch[8];
+  if (timezone && timezone.toUpperCase() !== "Z") {
+    const [offsetHour, offsetMinute] = timezone.slice(1).split(":").map(Number);
+    if (offsetHour > 23 || offsetMinute > 59) return false;
+  }
+
+  return Number.isFinite(Date.parse(date));
+};
 
 const validateTodoInput = (body, { partial = false } = {}) => {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -53,15 +132,8 @@ const validateTodoInput = (body, { partial = false } = {}) => {
 
   if (Object.prototype.hasOwnProperty.call(body, "date")) {
     const date = body.date;
-    if (typeof date !== "string" || !date.trim() || !Number.isFinite(Date.parse(date))) {
+    if (!isValidTodoDate(date)) {
       return { error: "A valid date is required." };
-    }
-
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      const parsedDate = new Date(date);
-      if (parsedDate.toISOString().slice(0, 10) !== date) {
-        return { error: "A valid date is required." };
-      }
     }
 
     input.date = date;
@@ -82,15 +154,13 @@ const validateTodoInput = (body, { partial = false } = {}) => {
 
   if (Object.prototype.hasOwnProperty.call(body, "recurrence")) {
     try {
-      validateRecurrenceConfiguration(body.recurrence);
+      input.recurrence = normalizeRecurrenceConfiguration(body.recurrence);
     } catch (error) {
       if (error instanceof TypeError || error instanceof RangeError) {
         return { error: error.message };
       }
       throw error;
     }
-
-    input.recurrence = body.recurrence;
   }
 
   for (const [field, allowedValues] of [
@@ -132,8 +202,10 @@ const validateTodoInput = (body, { partial = false } = {}) => {
 };
 
 const createNextOccurrence = async (todoItem) => {
-  const recurrence = validateRecurrenceConfiguration(todoItem.recurrence);
-  if (!recurrence) return null;
+  const recurrence = normalizeRecurrenceConfiguration(
+    todoItem.recurrence ?? "None",
+  );
+  if (recurrence === "None") return null;
 
   const nextSequence = todoItem.recurrenceSequence + 1;
   const occurrenceFilter = {
@@ -143,12 +215,12 @@ const createNextOccurrence = async (todoItem) => {
   const nextOccurrence = {
     user: todoItem.user,
     task: todoItem.task,
-    date: calculateNextOccurrence(todoItem.date, todoItem.recurrence),
+    date: calculateNextOccurrence(todoItem.date, recurrence),
     description: todoItem.description,
     priority: todoItem.priority,
     category: todoItem.category,
     status: "Pending",
-    recurrence: todoItem.recurrence,
+    recurrence,
     recurrenceSeriesId: todoItem.recurrenceSeriesId,
     recurrenceSequence: nextSequence,
     generatedFrom: todoItem._id,
@@ -222,6 +294,7 @@ const serializeTodoItem = (todoItem) => {
 
   return {
     ...data,
+    recurrence: normalizeRecurrenceConfiguration(data.recurrence ?? "None"),
     completed: data.status === "Completed",
   };
 };
@@ -258,9 +331,10 @@ exports.createTodoItem = async (req, res) => {
       });
     }
 
-    const recurrence = input.recurrence === undefined ? "None" : input.recurrence;
-    const activeRecurrence = validateRecurrenceConfiguration(recurrence);
-    const seriesId = activeRecurrence ? new mongoose.Types.ObjectId() : null;
+    const recurrence = input.recurrence ?? "None";
+    const activeRecurrence = normalizeRecurrenceConfiguration(recurrence);
+    const seriesId =
+      activeRecurrence !== "None" ? new mongoose.Types.ObjectId() : null;
     const todoItem = await TodoItem.create({
       ...input,
       user: req.user._id,
@@ -350,7 +424,10 @@ exports.updateTodoItem = async (req, res) => {
     }
 
     if (input.status === "Completed") {
-      if (validateRecurrenceConfiguration(todoItem.recurrence)) {
+      if (
+        normalizeRecurrenceConfiguration(todoItem.recurrence ?? "None") !==
+        "None"
+      ) {
         todoItem = await ensureRecurrenceMetadata(todoItem);
         await createNextOccurrence(todoItem);
       }
@@ -378,10 +455,12 @@ exports.markCompleted = async (req, res) => {
       });
     }
 
-    const recurrence = validateRecurrenceConfiguration(todoItem.recurrence);
+    const recurrence = normalizeRecurrenceConfiguration(
+      todoItem.recurrence ?? "None",
+    );
     let updatedTodoItem = todoItem;
 
-    if (recurrence) {
+    if (recurrence !== "None") {
       updatedTodoItem = await ensureRecurrenceMetadata(updatedTodoItem);
 
       if (todoItem.status !== "Completed") {
