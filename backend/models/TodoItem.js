@@ -70,6 +70,15 @@ const todoItemSchema = new mongoose.Schema({
       message: "Recurrence sequence must be a positive integer.",
     },
   },
+  recurrenceAnchorDay: {
+    type: Number,
+    min: 1,
+    max: 31,
+    validate: {
+      validator: Number.isInteger,
+      message: "Recurrence anchor day must be an integer from 1 to 31.",
+    },
+  },
   generatedFrom: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "TodoItem",
