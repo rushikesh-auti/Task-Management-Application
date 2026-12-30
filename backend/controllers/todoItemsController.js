@@ -367,6 +367,10 @@ exports.createTodoItem = async (req, res) => {
         : {}),
     });
 
+    if (activeRecurrence !== "None" && todoItem.status === "Completed") {
+      await createNextOccurrence(todoItem);
+    }
+
     res.status(201).json({
       success: true,
       message: "Todo created successfully.",
