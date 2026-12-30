@@ -128,7 +128,7 @@ const validateRecurrenceConfiguration = (recurrence) => {
   return normalized === "None" ? null : normalized;
 };
 
-const addMonths = ({ year, month, day }, interval) => {
+const addMonths = ({ year, month, day }, interval, anchorDay) => {
   const targetMonthIndex = year * 12 + month + interval;
   const targetYear = Math.floor(targetMonthIndex / 12);
   const targetMonth = targetMonthIndex - targetYear * 12;
@@ -141,11 +141,11 @@ const addMonths = ({ year, month, day }, interval) => {
   return createUtcDate(
     targetYear,
     targetMonth,
-    Math.min(day, lastDayOfTargetMonth),
+    Math.min(anchorDay, lastDayOfTargetMonth),
   );
 };
 
-const calculateNextOccurrence = (date, recurrence) => {
+const calculateNextOccurrence = (date, recurrence, anchorDay) => {
   const calendarDate = parseDate(date);
   const normalizedRecurrence = normalizeRecurrenceConfiguration(recurrence);
   if (normalizedRecurrence === "None") return null;
@@ -153,7 +153,22 @@ const calculateNextOccurrence = (date, recurrence) => {
   let nextDate;
 
   if (normalizedRecurrence.unit === "months") {
-    nextDate = addMonths(calendarDate, normalizedRecurrence.interval);
+    const monthlyAnchorDay =
+      anchorDay === undefined ? calendarDate.day : anchorDay;
+    if (
+      !Number.isInteger(monthlyAnchorDay) ||
+      monthlyAnchorDay < 1 ||
+      monthlyAnchorDay > 31
+    ) {
+      throw new RangeError(
+        "Monthly recurrence anchor day must be an integer from 1 to 31.",
+      );
+    }
+    nextDate = addMonths(
+      calendarDate,
+      normalizedRecurrence.interval,
+      monthlyAnchorDay,
+    );
   } else {
     const daysToAdd =
       normalizedRecurrence.interval *
