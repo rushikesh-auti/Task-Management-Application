@@ -26,7 +26,9 @@ test("task model defaults and exposes completion as a virtual", () => {
     TodoItem.schema.indexes().some(([fields, options]) =>
       fields.recurrenceSeriesId === 1 &&
       fields.recurrenceSequence === 1 &&
-      options.unique === true
+      options.unique === true &&
+      options.partialFilterExpression?.recurrenceSeriesId?.$exists === true &&
+      options.partialFilterExpression?.recurrenceSequence?.$exists === true
     ),
   );
 

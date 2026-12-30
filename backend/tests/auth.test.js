@@ -629,11 +629,43 @@ test("repeated and concurrent recurring completion requests create no duplicates
   assert.equal(todos[0].status, "Completed");
   assert.equal(todos[1].status, "Pending");
   assert.equal(todos[1].recurrenceSequence, 2);
+  assert.equal(
+    todos.filter(
+      (todo) =>
+        todo.recurrenceSeriesId?.toString() === todos[0]._id.toString() &&
+        todo.recurrenceSequence === 2,
+    ).length,
+    1,
+  );
+  assert.equal(todos[0].user.toString(), users[0]._id.toString());
+  assert.equal(todos[1].user.toString(), todos[0].user.toString());
 
-  const repeated = await owner.put(completionUrl);
-  assert.equal(repeated.status, 200);
-  assert.equal(repeated.body.data.status, "Completed");
-  assert.equal(todos.length, 2);
+  const originalFindOneAndUpdate = TodoItem.findOneAndUpdate;
+  let duplicateKeySimulated = false;
+  TodoItem.findOneAndUpdate = async (query, update, options) => {
+    if (update.$setOnInsert && !duplicateKeySimulated) {
+      duplicateKeySimulated = true;
+      const error = new Error("Simulated duplicate-key upsert race.");
+      error.code = 11000;
+      throw error;
+    }
+    return originalFindOneAndUpdate(query, update, options);
+  };
+
+  try {
+    const repeated = await owner.put(completionUrl);
+    assert.equal(repeated.status, 200);
+    assert.equal(repeated.body.data.status, "Completed");
+    assert.equal(duplicateKeySimulated, true);
+    assert.equal(todos.length, 2);
+    assert.equal(todos[0].status, "Completed");
+    assert.equal(
+      todos.filter((todo) => todo.recurrenceSequence === 2).length,
+      1,
+    );
+  } finally {
+    TodoItem.findOneAndUpdate = originalFindOneAndUpdate;
+  }
 });
 
 test("one-time and disabled recurrence tasks do not generate occurrences", async () => {
