@@ -207,6 +207,23 @@ const createNextOccurrence = async (todoItem) => {
   );
   if (recurrence === "None") return null;
 
+  let anchorDay = todoItem.recurrenceAnchorDay;
+  if (!Number.isInteger(anchorDay)) {
+    const seriesRoot =
+      todoItem._id.toString() === todoItem.recurrenceSeriesId.toString()
+        ? todoItem
+        : await TodoItem.findOne({ _id: todoItem.recurrenceSeriesId });
+    if (!seriesRoot) {
+      throw new Error("Recurring task series anchor is missing.");
+    }
+
+    anchorDay = seriesRoot.recurrenceAnchorDay ??
+      new Date(seriesRoot.date).getUTCDate();
+    if (!Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) {
+      throw new Error("Recurring task series has an invalid anchor day.");
+    }
+  }
+
   const nextSequence = todoItem.recurrenceSequence + 1;
   const occurrenceFilter = {
     recurrenceSeriesId: todoItem.recurrenceSeriesId,
@@ -215,7 +232,7 @@ const createNextOccurrence = async (todoItem) => {
   const nextOccurrence = {
     user: todoItem.user,
     task: todoItem.task,
-    date: calculateNextOccurrence(todoItem.date, recurrence),
+    date: calculateNextOccurrence(todoItem.date, recurrence, anchorDay),
     description: todoItem.description,
     priority: todoItem.priority,
     category: todoItem.category,
@@ -223,6 +240,7 @@ const createNextOccurrence = async (todoItem) => {
     recurrence,
     recurrenceSeriesId: todoItem.recurrenceSeriesId,
     recurrenceSequence: nextSequence,
+    recurrenceAnchorDay: anchorDay,
     generatedFrom: todoItem._id,
   };
 
@@ -291,9 +309,10 @@ const serializeTodoItem = (todoItem) => {
   const data = typeof todoItem.toObject === "function"
     ? todoItem.toObject({ virtuals: true })
     : todoItem;
+  const { recurrenceAnchorDay, ...serializedData } = data;
 
   return {
-    ...data,
+    ...serializedData,
     recurrence: normalizeRecurrenceConfiguration(data.recurrence ?? "None"),
     completed: data.status === "Completed",
   };
@@ -343,6 +362,7 @@ exports.createTodoItem = async (req, res) => {
           _id: seriesId,
           recurrenceSeriesId: seriesId,
           recurrenceSequence: 1,
+          recurrenceAnchorDay: new Date(input.date).getUTCDate(),
         }
         : {}),
     });
