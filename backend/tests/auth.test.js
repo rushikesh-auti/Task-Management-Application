@@ -519,6 +519,35 @@ test("completing a recurring task creates one pending occurrence and preserves i
   assert.equal(nextOccurrence.generatedFrom.toString(), original._id);
 });
 
+test("monthly task occurrences retain the original day-of-month anchor", async () => {
+  users = [];
+  todos = [];
+  const owner = request.agent(app);
+  await register(owner, { email: "monthly-anchor@example.com" });
+
+  const created = await owner.post("/api/todo").send({
+    task: "Monthly report",
+    date: "2025-01-31",
+    recurrence: { type: "Monthly" },
+  });
+  assert.equal(created.status, 201);
+  assert.equal("recurrenceAnchorDay" in created.body.data, false);
+
+  let occurrence = todos[0];
+  for (const expectedDate of ["2025-02-28", "2025-03-31"]) {
+    const completed = await owner.put(`/api/todo/${occurrence._id}/completed`);
+    assert.equal(completed.status, 200);
+
+    const previousOccurrenceId = occurrence._id.toString();
+    occurrence = todos.find(
+      (todo) => todo.generatedFrom?.toString() === previousOccurrenceId,
+    );
+    assert.ok(occurrence);
+    assert.equal(occurrence.date.toISOString().slice(0, 10), expectedDate);
+    assert.equal(occurrence.recurrenceAnchorDay, 31);
+  }
+});
+
 test("repeated and concurrent recurring completion requests create no duplicates", async () => {
   users = [];
   todos = [];
