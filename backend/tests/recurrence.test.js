@@ -84,6 +84,59 @@ test("clamps monthly recurrence to the last day of the target month", () => {
   );
 });
 
+test("preserves the original month-end anchor across consecutive occurrences", () => {
+  let date = "2025-01-31";
+  const dates = [];
+
+  for (let occurrence = 0; occurrence < 2; occurrence += 1) {
+    date = calculateNextOccurrence(date, { type: "Monthly" }, 31);
+    dates.push(dateKey(date));
+  }
+
+  assert.deepEqual(dates, ["2025-02-28", "2025-03-31"]);
+  assert.equal(
+    dateKey(calculateNextOccurrence("2025-02-28", { type: "Monthly" }, 30)),
+    "2025-03-30",
+  );
+});
+
+test("preserves monthly anchors for leap years and year transitions", () => {
+  assert.equal(
+    dateKey(calculateNextOccurrence("2024-01-31", { type: "Monthly" }, 31)),
+    "2024-02-29",
+  );
+  assert.equal(
+    dateKey(calculateNextOccurrence("2024-02-29", { type: "Monthly" }, 31)),
+    "2024-03-31",
+  );
+  assert.equal(
+    dateKey(calculateNextOccurrence("2026-12-31", { type: "Monthly" }, 31)),
+    "2027-01-31",
+  );
+  assert.equal(
+    dateKey(calculateNextOccurrence("2026-09-30", { type: "Monthly" }, 31)),
+    "2026-10-31",
+  );
+});
+
+test("preserves monthly anchors across custom intervals", () => {
+  const recurrence = { type: "Custom", interval: 2, unit: "months" };
+  let date = "2024-12-31";
+  const dates = [];
+
+  for (let occurrence = 0; occurrence < 4; occurrence += 1) {
+    date = calculateNextOccurrence(date, recurrence, 31);
+    dates.push(dateKey(date));
+  }
+
+  assert.deepEqual(dates, [
+    "2025-02-28",
+    "2025-04-30",
+    "2025-06-30",
+    "2025-08-31",
+  ]);
+});
+
 test("handles leap-year, non-leap-year, and year transitions", () => {
   assert.equal(
     dateKey(calculateNextOccurrence("2024-02-29", { type: "Monthly" })),
