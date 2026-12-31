@@ -8,6 +8,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { formatTaskDate, getDateKey } from "../utils/taskDates";
+import { normalizeRecurrenceInterval } from "../utils/recurrence";
 
 const getRecurrenceLabel = (recurrence) => {
   if (!recurrence || recurrence === "None") return null;
@@ -51,7 +52,16 @@ function TodoItem({
   const handleSave = async () => {
     if (!editValues.task.trim() || !editValues.date) return;
 
-    const succeeded = await onUpdateClick(id, editValues);
+    const recurrenceToSave = editValues.recurrence === "None"
+      ? editValues.recurrence
+      : {
+        ...editValues.recurrence,
+        interval: normalizeRecurrenceInterval(editValues.recurrence.interval),
+      };
+    const succeeded = await onUpdateClick(id, {
+      ...editValues,
+      recurrence: recurrenceToSave,
+    });
     if (succeeded) setIsEditing(false);
   };
 
@@ -204,15 +214,13 @@ function TodoItem({
                 step="1"
                 value={editValues.recurrence.interval}
                 onChange={(e) => {
-                  const interval = Number(e.target.value);
                   setEditValues({
                     ...editValues,
                     recurrence: {
                       ...editValues.recurrence,
-                      interval:
-                        Number.isInteger(interval) && interval > 0
-                          ? interval
-                          : 1,
+                      interval: e.target.value === ""
+                        ? ""
+                        : Number(e.target.value),
                     },
                   });
                 }}
