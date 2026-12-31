@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { normalizeRecurrenceInterval } from "../utils/recurrence";
 
 function AddTodo({ onNewItem }) {
   const [todoName, setTodoName] = useState("");
@@ -32,6 +33,12 @@ function AddTodo({ onNewItem }) {
   const handleAddButtonClicked = async () => {
     if (!todoName.trim() || !dueDate) return;
 
+    const recurrenceToSave = recurrence === "None"
+      ? recurrence
+      : {
+        ...recurrence,
+        interval: normalizeRecurrenceInterval(recurrence.interval),
+      };
     const succeeded = await onNewItem({
       task: todoName,
       date: dueDate,
@@ -39,7 +46,7 @@ function AddTodo({ onNewItem }) {
       priority,
       category,
       status,
-      recurrence,
+      recurrence: recurrenceToSave,
     });
     if (!succeeded) return;
 
@@ -112,11 +119,11 @@ function AddTodo({ onNewItem }) {
                 step="1"
                 value={recurrence.interval}
                 onChange={(e) => {
-                  const interval = Number(e.target.value);
                   setRecurrence({
                     ...recurrence,
-                    interval:
-                      Number.isInteger(interval) && interval > 0 ? interval : 1,
+                    interval: e.target.value === ""
+                      ? ""
+                      : Number(e.target.value),
                   });
                 }}
                 className="w-20 rounded-xl border border-gray-300 px-3 py-3 outline-none transition-all duration-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
