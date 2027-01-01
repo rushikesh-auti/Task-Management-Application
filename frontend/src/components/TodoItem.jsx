@@ -31,6 +31,27 @@ const getRecurrenceLabel = (recurrence) => {
   return `Every ${interval} ${unitByType[recurrence.type]}`;
 };
 
+const statusStyles = {
+  Pending: {
+    border: "border-l-amber-400",
+    badge: "bg-amber-50 text-amber-900",
+  },
+  "In Progress": {
+    border: "border-l-indigo-500",
+    badge: "bg-indigo-50 text-indigo-800",
+  },
+  Completed: {
+    border: "border-l-emerald-500",
+    badge: "bg-emerald-50 text-emerald-800",
+  },
+};
+
+const priorityStyles = {
+  Low: "bg-slate-100 text-slate-700",
+  Medium: "bg-amber-50 text-amber-900",
+  High: "bg-rose-50 text-rose-800",
+};
+
 function TodoItem({
   id,
   todoName,
@@ -48,6 +69,8 @@ function TodoItem({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValues, setEditValues] = useState(null);
+  const statusStyle = statusStyles[status] || statusStyles.Pending;
+  const priorityStyle = priorityStyles[priority] || priorityStyles.Low;
 
   const handleSave = async () => {
     if (!editValues.task.trim() || !editValues.date) return;
@@ -110,26 +133,32 @@ function TodoItem({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:border-indigo-200 hover:shadow-md">
+    <article
+      aria-label={isEditing ? `Editing task: ${todoName}` : undefined}
+      aria-labelledby={isEditing ? undefined : `task-title-${id}`}
+      className={`rounded-2xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:shadow-md sm:p-5 ${statusStyle.border}`}
+    >
       {isEditing ? (
         <div className="space-y-4">
           <input
+            aria-label="Task title"
             type="text"
             value={editValues.task}
             maxLength={500}
             onChange={(e) =>
               setEditValues({ ...editValues, task: e.target.value })
             }
-            className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
           />
 
           <input
+            aria-label="Task due date"
             type="date"
             value={editValues.date}
             onChange={(e) =>
               setEditValues({ ...editValues, date: e.target.value })
             }
-            className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
           />
 
           <textarea
@@ -140,7 +169,7 @@ function TodoItem({
             onChange={(e) =>
               setEditValues({ ...editValues, description: e.target.value })
             }
-            className="min-h-24 w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+            className="min-h-24 w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
           />
 
           <div className="grid gap-3 sm:grid-cols-4">
@@ -152,7 +181,7 @@ function TodoItem({
                   : editValues.recurrence.type
               }
               onChange={(e) => handleRecurrenceChange(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
             >
               <option value="None">Does not repeat</option>
               <option value="Daily">Daily</option>
@@ -167,7 +196,7 @@ function TodoItem({
               onChange={(e) =>
                 setEditValues({ ...editValues, priority: e.target.value })
               }
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
             >
               <option value="Low">Low priority</option>
               <option value="Medium">Medium priority</option>
@@ -180,7 +209,7 @@ function TodoItem({
               onChange={(e) =>
                 setEditValues({ ...editValues, category: e.target.value })
               }
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
             >
               <option value="Personal">Personal</option>
               <option value="Work">Work</option>
@@ -194,7 +223,7 @@ function TodoItem({
               onChange={(e) =>
                 setEditValues({ ...editValues, status: e.target.value })
               }
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
             >
               <option value="Pending">Pending</option>
               <option value="In Progress">In Progress</option>
@@ -224,7 +253,7 @@ function TodoItem({
                     },
                   });
                 }}
-                className="w-20 rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+                className="w-20 rounded-xl border border-slate-300 px-3 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
               />
               {editValues.recurrence.type === "Custom" ? (
                 <select
@@ -239,7 +268,7 @@ function TodoItem({
                       },
                     })
                   }
-                  className="rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-indigo-500"
+                  className="rounded-xl border border-slate-300 px-3 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
                 >
                   <option value="days">days</option>
                   <option value="weeks">weeks</option>
@@ -253,10 +282,11 @@ function TodoItem({
             </div>
           )}
 
-          <div className="flex justify-end gap-3">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
             <button
               onClick={handleCancel}
-              className="flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 hover:bg-slate-100"
+              className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+              type="button"
             >
               <XMarkIcon className="h-5 w-5" />
               Cancel
@@ -264,7 +294,8 @@ function TodoItem({
 
             <button
               onClick={handleSave}
-              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
+              className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+              type="button"
             >
               <CheckIcon className="h-5 w-5" />
               Save
@@ -272,20 +303,26 @@ function TodoItem({
           </div>
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
             <input
+              aria-label={
+                status === "Completed"
+                  ? `Mark task incomplete: ${todoName}`
+                  : `Mark task complete: ${todoName}`
+              }
               type="checkbox"
               checked={status === "Completed"}
               onChange={() => onCompleteClick(id)}
-              className="h-5 w-5 accent-indigo-600"
+              className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
             />
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h3
-                className={`text-lg font-semibold ${
+                id={`task-title-${id}`}
+                className={`break-words text-base font-semibold sm:text-lg ${
                   status === "Completed"
-                    ? "text-slate-400 line-through"
+                    ? "text-slate-600 line-through"
                     : "text-slate-900"
                 }`}
               >
@@ -293,69 +330,85 @@ function TodoItem({
               </h3>
 
               {description && (
-                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">
+                <p className="mt-2 break-words whitespace-pre-wrap text-sm leading-6 text-slate-600">
                   {description}
                 </p>
               )}
 
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                <CalendarDaysIcon className="h-4 w-4 shrink-0" />
-
-                <span>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <time
+                  aria-label={`Due date: ${formatTaskDate(todoDate)}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm font-medium text-slate-700"
+                  dateTime={getDateKey(todoDate) || undefined}
+                >
+                  <CalendarDaysIcon
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-slate-500"
+                  />
                   {formatTaskDate(todoDate)}
-                </span>
+                </time>
                 {getRecurrenceLabel(recurrence) && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">
-                    <ArrowPathIcon className="h-3.5 w-3.5" />
+                  <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-1.5 text-xs font-semibold text-violet-800">
+                    <ArrowPathIcon
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5"
+                    />
                     {getRecurrenceLabel(recurrence)}
                   </span>
                 )}
                 {isOverdue && (
-                  <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
+                  <span className="rounded-full bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-800">
                     Overdue
                   </span>
                 )}
                 {isDueToday && (
-                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950">
                     Due Today
                   </span>
                 )}
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-2 text-xs font-medium">
-                <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-700">
+              <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                <span className="sr-only">Status: </span>
+                <span className={`rounded-full px-2.5 py-1.5 ${statusStyle.badge}`}>
                   {status}
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
-                  {priority}
+                <span className={`rounded-full px-2.5 py-1.5 ${priorityStyle}`}>
+                  Priority: {priority}
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
-                  {category}
+                <span className="rounded-full bg-slate-100 px-2.5 py-1.5 text-slate-700">
+                  Category: {category}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:shrink-0">
             <button
+              aria-label={`Edit task: ${todoName}`}
               onClick={handleStartEditing}
-              className="rounded-lg p-2 text-indigo-600 transition hover:bg-indigo-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 transition hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
               title="Edit Task"
+              type="button"
             >
-              <PencilSquareIcon className="h-5 w-5" />
+              <PencilSquareIcon aria-hidden="true" className="h-4 w-4" />
+              Edit
             </button>
 
             <button
+              aria-label={`Delete task: ${todoName}`}
               onClick={() => onDeleteClick(id)}
-              className="rounded-lg p-2 text-red-600 transition hover:bg-red-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2"
               title="Delete Task"
+              type="button"
             >
-              <TrashIcon className="h-5 w-5" />
+              <TrashIcon aria-hidden="true" className="h-4 w-4" />
+              Delete
             </button>
           </div>
         </div>
       )}
-    </div>
+    </article>
   );
 }
 

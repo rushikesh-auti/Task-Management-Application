@@ -9,26 +9,27 @@ function TodoItems({
   onUpdateClick,
 }) {
   return (
-    <div className="mx-auto mt-8 flex w-full max-w-5xl flex-col gap-4">
+    <ul aria-label="Task list" className="mx-auto mt-8 flex w-full max-w-5xl flex-col gap-4">
       {todoItems.map((item) => (
-        <TodoItem
-          key={item.id}
-          id={item.id}
-          todoName={item.name}
-          todoDate={item.dueDate}
-          description={item.description}
-          priority={item.priority}
-          category={item.category}
-          status={item.status}
-          recurrence={item.recurrence}
-          isOverdue={isTaskOverdue(item, todayKey)}
-          isDueToday={isTaskDueToday(item, todayKey)}
-          onDeleteClick={onDeleteClick}
-          onCompleteClick={onCompleteClick}
-          onUpdateClick={onUpdateClick}
-        />
+        <li key={item.id}>
+          <TodoItem
+            id={item.id}
+            todoName={item.name}
+            todoDate={item.dueDate}
+            description={item.description}
+            priority={item.priority}
+            category={item.category}
+            status={item.status}
+            recurrence={item.recurrence}
+            isOverdue={isTaskOverdue(item, todayKey)}
+            isDueToday={isTaskDueToday(item, todayKey)}
+            onDeleteClick={onDeleteClick}
+            onCompleteClick={onCompleteClick}
+            onUpdateClick={onUpdateClick}
+          />
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
