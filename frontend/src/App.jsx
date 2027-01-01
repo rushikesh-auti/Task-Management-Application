@@ -394,27 +394,31 @@ function App() {
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <AppName />
+      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+        <div className="mb-8 flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+          <AppName />
 
-        <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
-          <span className="text-sm text-slate-600">{user.name}</span>
-          <button
-            aria-controls="account-settings-panel"
-            aria-expanded={isAccountSettingsOpen}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            onClick={() => setIsAccountSettingsOpen((open) => !open)}
-            type="button"
-          >
-            Account settings
-          </button>
-          <button
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            onClick={handleLogout}
-            type="button"
-          >
-            Sign out
-          </button>
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between lg:min-w-[18rem] lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+            <span className="text-sm font-medium text-slate-600">{user.name}</span>
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              <button
+                aria-controls="account-settings-panel"
+                aria-expanded={isAccountSettingsOpen}
+                className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                onClick={() => setIsAccountSettingsOpen((open) => !open)}
+                type="button"
+              >
+                Account settings
+              </button>
+              <button
+                className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                onClick={handleLogout}
+                type="button"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
         </div>
         {isAccountSettingsOpen && (
           <ProfileSettings
@@ -425,12 +429,18 @@ function App() {
           />
         )}
         {logoutError && (
-          <p className="mb-4 text-right text-sm text-red-600" role="alert">
+          <p
+            className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            role="alert"
+          >
             {logoutError}
           </p>
         )}
         {actionError && (
-          <p className="mb-4 text-right text-sm text-red-600" role="alert">
+          <p
+            className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            role="alert"
+          >
             {actionError}{" "}
             {retryAction && (
               <button
@@ -444,104 +454,131 @@ function App() {
           </p>
         )}
 
-        <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <StatCard
-            title="Total"
-            value={dashboardStats.total}
-            color="bg-slate-400"
-          />
-          <StatCard
-            title="Done"
-            value={dashboardStats.completed}
-            color="bg-emerald-500"
-          />
-          <StatCard
-            title="In progress"
-            value={dashboardStats.inProgress}
-            color="bg-indigo-500"
-          />
-          <StatCard
-            title="Pending"
-            value={dashboardStats.pending}
-            color="bg-amber-400"
-          />
-          <StatCard
-            title="Overdue"
-            value={dashboardStats.overdue}
-            color="bg-red-500"
-          />
-          <StatCard
-            title="Due today"
-            value={dashboardStats.today}
-            color="bg-sky-500"
-          />
-        </section>
-
-        <section className="mb-8 grid gap-3 md:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Completion
-              </p>
-              <p className="text-sm font-bold text-slate-900">
-                {dashboardStats.completionRate}%
-              </p>
-            </div>
-            <div
-              className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"
-              role="progressbar"
-              aria-label="Task completion"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={dashboardStats.completionRate}
-            >
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all"
-                style={{ width: `${dashboardStats.completionRate}%` }}
-              />
-            </div>
+        <section aria-labelledby="overview-heading" className="mb-8">
+          <h2
+            className="mb-4 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl"
+            id="overview-heading"
+          >
+            Overview
+          </h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
+            <StatCard
+              title="Total"
+              value={dashboardStats.total}
+              color="bg-slate-400"
+            />
+            <StatCard
+              title="Done"
+              value={dashboardStats.completed}
+              color="bg-emerald-500"
+            />
+            <StatCard
+              title="In progress"
+              value={dashboardStats.inProgress}
+              color="bg-indigo-500"
+            />
+            <StatCard
+              title="Pending"
+              value={dashboardStats.pending}
+              color="bg-amber-400"
+            />
+            <StatCard
+              title="Overdue"
+              value={dashboardStats.overdue}
+              color="bg-red-500"
+            />
+            <StatCard
+              title="Due today"
+              value={dashboardStats.today}
+              color="bg-sky-500"
+            />
           </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            {["Low", "Medium", "High"].map((priority) => (
-              <div key={priority} className="text-center">
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  {priority}
+                  Completion
                 </p>
-                <p className="mt-1 text-xl font-bold text-slate-900">
-                  {dashboardStats.priorities[priority]}
+                <p className="text-sm font-bold text-slate-900">
+                  {dashboardStats.completionRate}%
                 </p>
               </div>
-            ))}
+              <div
+                className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100"
+                role="progressbar"
+                aria-label="Task completion"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow={dashboardStats.completionRate}
+              >
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${dashboardStats.completionRate}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <p className="col-span-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Priority breakdown
+              </p>
+              {["Low", "Medium", "High"].map((priority) => (
+                <div key={priority} className="text-center">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    {priority}
+                  </p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {dashboardStats.priorities[priority]}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
         <AddTodo onNewItem={handleNewItem} />
 
         {todoItems.length > 0 && (
-          <TaskControls
-            searchQuery={searchQuery}
-            statusFilter={statusFilter}
-            priorityFilter={priorityFilter}
-            categoryFilter={categoryFilter}
-            dueDateFilter={dueDateFilter}
-            sortOption={sortOption}
-            onSearchChange={setSearchQuery}
-            onStatusChange={setStatusFilter}
-            onPriorityChange={setPriorityFilter}
-            onCategoryChange={setCategoryFilter}
-            onDueDateChange={setDueDateFilter}
-            onSortChange={setSortOption}
-            onClear={clearTaskControls}
-          />
+          <section aria-labelledby="tasks-heading" className="mt-10">
+            <div className="mb-5">
+              <h2
+                className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl"
+                id="tasks-heading"
+              >
+                Your tasks
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Search, filter, and sort your work.
+              </p>
+            </div>
+            <TaskControls
+              searchQuery={searchQuery}
+              statusFilter={statusFilter}
+              priorityFilter={priorityFilter}
+              categoryFilter={categoryFilter}
+              dueDateFilter={dueDateFilter}
+              sortOption={sortOption}
+              onSearchChange={setSearchQuery}
+              onStatusChange={setStatusFilter}
+              onPriorityChange={setPriorityFilter}
+              onCategoryChange={setCategoryFilter}
+              onDueDateChange={setDueDateFilter}
+              onSortChange={setSortOption}
+              onClear={clearTaskControls}
+            />
+          </section>
         )}
 
         <div className="mt-8">
           {itemsError && (
-            <p className="mb-4 text-sm text-red-600" role="alert">
+            <p
+              className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              role="alert"
+            >
               Could not load tasks: {itemsError}{" "}
               <button
-                className="font-semibold underline"
+                className="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2"
                 onClick={() => {
                   setItemsError("");
                   setIsLoadingItems(true);
@@ -591,16 +628,17 @@ function App() {
 
 function StatCard({ title, value, color }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <div className={`absolute left-0 top-0 h-1 w-full ${color}`}></div>
-
-      <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+    <div className="relative min-h-28 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <div
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-0 h-1 ${color}`}
+      />
+      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
         {title}
       </p>
-
-      <h2 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+      <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
         {value}
-      </h2>
+      </p>
     </div>
   );
 }
