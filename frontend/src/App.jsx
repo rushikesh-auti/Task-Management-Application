@@ -463,12 +463,12 @@ function App() {
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
             <StatCard
-              title="Total"
+              title="Total tasks"
               value={dashboardStats.total}
               color="bg-slate-400"
             />
             <StatCard
-              title="Done"
+              title="Completed"
               value={dashboardStats.completed}
               color="bg-emerald-500"
             />
@@ -628,18 +628,21 @@ function App() {
 
 function StatCard({ title, value, color }) {
   return (
-    <div className="relative min-h-28 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+    <article
+      aria-label={`${title}: ${value}`}
+      className="relative min-h-28 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+    >
       <div
         aria-hidden="true"
         className={`absolute inset-x-0 top-0 h-1 ${color}`}
       />
-      <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <p className="mt-1 text-sm font-medium text-slate-600">
         {title}
       </p>
-      <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+      <p className="mt-3 text-3xl font-bold tabular-nums tracking-tight text-slate-900">
         {value}
       </p>
-    </div>
+    </article>
   );
 }
 
