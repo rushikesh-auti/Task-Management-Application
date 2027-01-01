@@ -23,6 +23,22 @@ const defaultProps = {
 };
 
 describe("TodoItem recurrence", () => {
+  it("gives the completion, edit, and delete actions accessible names", () => {
+    render(<TodoItem {...defaultProps} />);
+
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Mark task complete: Review project",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Edit task: Review project" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Delete task: Review project" }),
+    ).toBeTruthy();
+  });
+
   it.each([
     ["daily interval", { type: "Daily", interval: 1, unit: "days" }, "Repeats daily"],
     ["weekly interval", { type: "Weekly", interval: 2, unit: "weeks" }, "Every 2 weeks"],
