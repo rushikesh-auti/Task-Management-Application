@@ -138,15 +138,19 @@ function App() {
     };
   }, [user, itemsLoadAttempt]);
 
-  const runTaskAction = async (action) => {
+  const runTaskAction = async (action, onSuccess) => {
     setActionError("");
     try {
       await action();
       setRetryAction(null);
+      onSuccess?.();
       return true;
     } catch (error) {
       setActionError(error.message || "The task could not be saved.");
-      setRetryAction(() => action);
+      setRetryAction(() => async () => {
+        await action();
+        onSuccess?.();
+      });
       return false;
     }
   };
@@ -203,11 +207,11 @@ function App() {
     }
   };
 
-  const handleNewItem = async (item) => {
+  const handleNewItem = async (item, onSuccess) => {
     return runTaskAction(async () => {
       const createdItem = await addItemToServer(item);
       setTodoItems((prev) => [...prev, createdItem]);
-    });
+    }, onSuccess);
   };
 
   const handleDeleteItem = async (id) => {
@@ -235,7 +239,7 @@ function App() {
     });
   };
 
-  const handleUpdateItem = async (id, item) => {
+  const handleUpdateItem = async (id, item, onSuccess) => {
     return runTaskAction(async () => {
       const updatedItem = await updateItemOnServer(id, item);
       setTodoItems((prev) =>
@@ -247,7 +251,7 @@ function App() {
       ) {
         reloadItems();
       }
-    });
+    }, onSuccess);
   };
 
   const dashboardStats = useMemo(() => {
