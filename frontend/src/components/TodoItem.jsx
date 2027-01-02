@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowPathIcon,
   CalendarDaysIcon,
@@ -52,6 +52,10 @@ const priorityStyles = {
   High: "bg-rose-50 text-rose-800",
 };
 
+const editFieldClassName =
+  "w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200 disabled:cursor-not-allowed disabled:bg-slate-50";
+const editLabelClassName = "mb-1.5 block text-sm font-medium text-slate-700";
+
 function TodoItem({
   id,
   todoName,
@@ -69,11 +73,30 @@ function TodoItem({
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editValues, setEditValues] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
+  const [saveSuccess, setSaveSuccess] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const saveInProgress = useRef(false);
   const statusStyle = statusStyles[status] || statusStyles.Pending;
   const priorityStyle = priorityStyles[priority] || priorityStyles.Low;
 
-  const handleSave = async () => {
-    if (!editValues.task.trim() || !editValues.date) return;
+  const handleSave = async (event) => {
+    event.preventDefault();
+    if (saveInProgress.current) return;
+
+    setSubmitError("");
+    setSaveSuccess("");
+    const nextFieldErrors = {};
+    if (!editValues.task.trim()) {
+      nextFieldErrors.task = "Enter a task title.";
+    }
+    if (!editValues.date) {
+      nextFieldErrors.date = "Choose a deadline.";
+    }
+    setFieldErrors(nextFieldErrors);
+
+    if (Object.keys(nextFieldErrors).length > 0) return;
 
     const recurrenceToSave = editValues.recurrence === "None"
       ? editValues.recurrence
@@ -81,16 +104,49 @@ function TodoItem({
         ...editValues.recurrence,
         interval: normalizeRecurrenceInterval(editValues.recurrence.interval),
       };
-    const succeeded = await onUpdateClick(id, {
-      ...editValues,
-      recurrence: recurrenceToSave,
-    });
-    if (succeeded) setIsEditing(false);
+    saveInProgress.current = true;
+    setIsSaving(true);
+    const closeAfterSuccess = () => {
+      setEditValues(null);
+      setIsEditing(false);
+      setSaveSuccess("Task updated successfully.");
+    };
+    let successCallbackCalled = false;
+    try {
+      const succeeded = await onUpdateClick(
+        id,
+        {
+          ...editValues,
+          recurrence: recurrenceToSave,
+        },
+        () => {
+          successCallbackCalled = true;
+          closeAfterSuccess();
+        },
+      );
+      if (!succeeded) {
+        setSubmitError(
+          "Changes were not saved. Review the error above and try again.",
+        );
+        return;
+      }
+      if (!successCallbackCalled) closeAfterSuccess();
+    } catch (error) {
+      setSubmitError(
+        error.message || "Changes could not be saved. Please try again.",
+      );
+    } finally {
+      saveInProgress.current = false;
+      setIsSaving(false);
+    }
   };
 
   const handleCancel = () => {
     setEditValues(null);
     setIsEditing(false);
+    setFieldErrors({});
+    setSubmitError("");
+    setSaveSuccess("");
   };
 
   const handleStartEditing = () => {
@@ -103,10 +159,20 @@ function TodoItem({
       status,
       recurrence: recurrence || "None",
     });
+    setFieldErrors({});
+    setSubmitError("");
+    setSaveSuccess("");
     setIsEditing(true);
   };
 
+  const handleEditFieldChange = (field, value) => {
+    setEditValues((current) => ({ ...current, [field]: value }));
+    setFieldErrors((current) => ({ ...current, [field]: "" }));
+    setSubmitError("");
+  };
+
   const handleRecurrenceChange = (type) => {
+    setSubmitError("");
     if (type === "None") {
       setEditValues({ ...editValues, recurrence: "None" });
       return;
@@ -138,170 +204,312 @@ function TodoItem({
       aria-labelledby={isEditing ? undefined : `task-title-${id}`}
       className={`rounded-2xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:shadow-md sm:p-5 ${statusStyle.border}`}
     >
+      {saveSuccess && !isEditing && (
+        <p
+          className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          role="status"
+        >
+          {saveSuccess}
+        </p>
+      )}
       {isEditing ? (
-        <div className="space-y-4">
-          <input
-            aria-label="Task title"
-            type="text"
-            value={editValues.task}
-            maxLength={500}
-            onChange={(e) =>
-              setEditValues({ ...editValues, task: e.target.value })
-            }
-            className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-          />
-
-          <input
-            aria-label="Task due date"
-            type="date"
-            value={editValues.date}
-            onChange={(e) =>
-              setEditValues({ ...editValues, date: e.target.value })
-            }
-            className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-          />
-
-          <textarea
-            aria-label="Task description"
-            placeholder="Description (optional)"
-            maxLength={5000}
-            value={editValues.description}
-            onChange={(e) =>
-              setEditValues({ ...editValues, description: e.target.value })
-            }
-            className="min-h-24 w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-          />
-
-          <div className="grid gap-3 sm:grid-cols-4">
-            <select
-              aria-label="Task recurrence"
-              value={
-                editValues.recurrence === "None"
-                  ? "None"
-                  : editValues.recurrence.type
-              }
-              onChange={(e) => handleRecurrenceChange(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
+        <form
+          aria-busy={isSaving}
+          className="space-y-4"
+          noValidate
+          onSubmit={handleSave}
+        >
+          {submitError && (
+            <p
+              className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              role="alert"
             >
-              <option value="None">Does not repeat</option>
-              <option value="Daily">Daily</option>
-              <option value="Weekly">Weekly</option>
-              <option value="Monthly">Monthly</option>
-              <option value="Custom">Custom</option>
-            </select>
-
-            <select
-              aria-label="Task priority"
-              value={editValues.priority}
-              onChange={(e) =>
-                setEditValues({ ...editValues, priority: e.target.value })
-              }
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-            >
-              <option value="Low">Low priority</option>
-              <option value="Medium">Medium priority</option>
-              <option value="High">High priority</option>
-            </select>
-
-            <select
-              aria-label="Task category"
-              value={editValues.category}
-              onChange={(e) =>
-                setEditValues({ ...editValues, category: e.target.value })
-              }
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-            >
-              <option value="Personal">Personal</option>
-              <option value="Work">Work</option>
-              <option value="Study">Study</option>
-              <option value="Other">Other</option>
-            </select>
-
-            <select
-              aria-label="Task status"
-              value={editValues.status}
-              onChange={(e) =>
-                setEditValues({ ...editValues, status: e.target.value })
-              }
-              className="w-full rounded-xl border border-slate-300 px-4 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-            >
-              <option value="Pending">Pending</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed</option>
-            </select>
-          </div>
-
-          {editValues.recurrence !== "None" && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="shrink-0 text-sm text-slate-600">
-                Repeat every
-              </span>
-              <input
-                aria-label="Recurrence interval"
-                type="number"
-                min="1"
-                step="1"
-                value={editValues.recurrence.interval}
-                onChange={(e) => {
-                  setEditValues({
-                    ...editValues,
-                    recurrence: {
-                      ...editValues.recurrence,
-                      interval: e.target.value === ""
-                        ? ""
-                        : Number(e.target.value),
-                    },
-                  });
-                }}
-                className="w-20 rounded-xl border border-slate-300 px-3 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-              />
-              {editValues.recurrence.type === "Custom" ? (
-                <select
-                  aria-label="Custom recurrence unit"
-                  value={editValues.recurrence.unit}
-                  onChange={(e) =>
-                    setEditValues({
-                      ...editValues,
-                      recurrence: {
-                        ...editValues.recurrence,
-                        unit: e.target.value,
-                      },
-                    })
-                  }
-                  className="rounded-xl border border-slate-300 px-3 py-2 outline-none focus-visible:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-200"
-                >
-                  <option value="days">days</option>
-                  <option value="weeks">weeks</option>
-                  <option value="months">months</option>
-                </select>
-              ) : (
-                <span className="text-sm text-slate-600">
-                  {editValues.recurrence.unit}
-                </span>
-              )}
-            </div>
+              {submitError}
+            </p>
           )}
+
+          <fieldset
+            className="min-w-0 border-0 p-0"
+            disabled={isSaving}
+          >
+            <legend className="sr-only">Edit task details</legend>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  className={editLabelClassName}
+                  htmlFor={`edit-task-title-${id}`}
+                >
+                  Task title <span className="text-red-700">*</span>
+                </label>
+                <input
+                  aria-describedby={
+                    fieldErrors.task ? `edit-task-title-error-${id}` : undefined
+                  }
+                  aria-invalid={Boolean(fieldErrors.task)}
+                  className={`${editFieldClassName} ${
+                    fieldErrors.task ? "border-red-500" : ""
+                  }`}
+                  id={`edit-task-title-${id}`}
+                  maxLength={500}
+                  onChange={(event) =>
+                    handleEditFieldChange("task", event.target.value)
+                  }
+                  required
+                  type="text"
+                  value={editValues.task}
+                />
+                {fieldErrors.task && (
+                  <p
+                    className="mt-1.5 text-sm text-red-700"
+                    id={`edit-task-title-error-${id}`}
+                  >
+                    {fieldErrors.task}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  className={editLabelClassName}
+                  htmlFor={`edit-task-date-${id}`}
+                >
+                  Deadline <span className="text-red-700">*</span>
+                </label>
+                <input
+                  aria-describedby={
+                    fieldErrors.date ? `edit-task-date-error-${id}` : undefined
+                  }
+                  aria-invalid={Boolean(fieldErrors.date)}
+                  className={`${editFieldClassName} ${
+                    fieldErrors.date ? "border-red-500" : ""
+                  }`}
+                  id={`edit-task-date-${id}`}
+                  onChange={(event) =>
+                    handleEditFieldChange("date", event.target.value)
+                  }
+                  required
+                  type="date"
+                  value={editValues.date}
+                />
+                {fieldErrors.date && (
+                  <p
+                    className="mt-1.5 text-sm text-red-700"
+                    id={`edit-task-date-error-${id}`}
+                  >
+                    {fieldErrors.date}
+                  </p>
+                )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label
+                  className={editLabelClassName}
+                  htmlFor={`edit-task-description-${id}`}
+                >
+                  Description{" "}
+                  <span className="font-normal text-slate-500">(optional)</span>
+                </label>
+                <textarea
+                  className={`${editFieldClassName} min-h-24`}
+                  id={`edit-task-description-${id}`}
+                  maxLength={5000}
+                  onChange={(event) =>
+                    handleEditFieldChange("description", event.target.value)
+                  }
+                  value={editValues.description}
+                />
+              </div>
+
+              <div>
+                <label
+                  className={editLabelClassName}
+                  htmlFor={`edit-task-status-${id}`}
+                >
+                  Status
+                </label>
+                <select
+                  className={editFieldClassName}
+                  id={`edit-task-status-${id}`}
+                  onChange={(event) =>
+                    handleEditFieldChange("status", event.target.value)
+                  }
+                  value={editValues.status}
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  className={editLabelClassName}
+                  htmlFor={`edit-task-priority-${id}`}
+                >
+                  Priority
+                </label>
+                <select
+                  className={editFieldClassName}
+                  id={`edit-task-priority-${id}`}
+                  onChange={(event) =>
+                    handleEditFieldChange("priority", event.target.value)
+                  }
+                  value={editValues.priority}
+                >
+                  <option value="Low">Low priority</option>
+                  <option value="Medium">Medium priority</option>
+                  <option value="High">High priority</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  className={editLabelClassName}
+                  htmlFor={`edit-task-category-${id}`}
+                >
+                  Category
+                </label>
+                <select
+                  className={editFieldClassName}
+                  id={`edit-task-category-${id}`}
+                  onChange={(event) =>
+                    handleEditFieldChange("category", event.target.value)
+                  }
+                  value={editValues.category}
+                >
+                  <option value="Personal">Personal</option>
+                  <option value="Work">Work</option>
+                  <option value="Study">Study</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <fieldset className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:col-span-2">
+                <legend className="px-1 text-sm font-semibold text-slate-800">
+                  Recurrence
+                </legend>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      className={editLabelClassName}
+                      htmlFor={`edit-task-recurrence-${id}`}
+                    >
+                      Repeat
+                    </label>
+                    <select
+                      aria-label="Task recurrence"
+                      className={editFieldClassName}
+                      id={`edit-task-recurrence-${id}`}
+                      onChange={(event) =>
+                        handleRecurrenceChange(event.target.value)
+                      }
+                      value={
+                        editValues.recurrence === "None"
+                          ? "None"
+                          : editValues.recurrence.type
+                      }
+                    >
+                      <option value="None">Does not repeat</option>
+                      <option value="Daily">Daily</option>
+                      <option value="Weekly">Weekly</option>
+                      <option value="Monthly">Monthly</option>
+                      <option value="Custom">Custom</option>
+                    </select>
+                  </div>
+
+                  {editValues.recurrence !== "None" && (
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="w-28">
+                        <label
+                          className={editLabelClassName}
+                          htmlFor={`edit-task-interval-${id}`}
+                        >
+                          Repeat every
+                        </label>
+                        <input
+                          aria-label="Recurrence interval"
+                          className={editFieldClassName}
+                          id={`edit-task-interval-${id}`}
+                          min="1"
+                          onChange={(event) => {
+                            setSubmitError("");
+                            setEditValues({
+                              ...editValues,
+                              recurrence: {
+                                ...editValues.recurrence,
+                                interval: event.target.value === ""
+                                  ? ""
+                                  : Number(event.target.value),
+                              },
+                            });
+                          }}
+                          step="1"
+                          type="number"
+                          value={editValues.recurrence.interval}
+                        />
+                      </div>
+                      {editValues.recurrence.type === "Custom" ? (
+                        <div className="min-w-32 flex-1">
+                          <label
+                            className={editLabelClassName}
+                            htmlFor={`edit-task-unit-${id}`}
+                          >
+                            Unit
+                          </label>
+                          <select
+                            aria-label="Custom recurrence unit"
+                            className={editFieldClassName}
+                            id={`edit-task-unit-${id}`}
+                            onChange={(event) => {
+                              setSubmitError("");
+                              setEditValues({
+                                ...editValues,
+                                recurrence: {
+                                  ...editValues.recurrence,
+                                  unit: event.target.value,
+                                },
+                              });
+                            }}
+                            value={editValues.recurrence.unit}
+                          >
+                            <option value="days">Days</option>
+                            <option value="weeks">Weeks</option>
+                            <option value="months">Months</option>
+                          </select>
+                        </div>
+                      ) : (
+                        <p className="pb-2.5 text-sm text-slate-600">
+                          {editValues.recurrence.unit}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </fieldset>
+            </div>
+          </fieldset>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
             <button
+              className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isSaving}
               onClick={handleCancel}
-              className="flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2 font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
               type="button"
             >
-              <XMarkIcon className="h-5 w-5" />
+              <XMarkIcon aria-hidden="true" className="h-5 w-5" />
               Cancel
             </button>
 
             <button
-              onClick={handleSave}
-              className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-              type="button"
+              className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isSaving}
+              type="submit"
             >
-              <CheckIcon className="h-5 w-5" />
-              Save
+              <CheckIcon aria-hidden="true" className="h-5 w-5" />
+              {isSaving ? "Saving..." : "Save"}
             </button>
           </div>
-        </div>
+        </form>
       ) : (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-3 sm:gap-4">
