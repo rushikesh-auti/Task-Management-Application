@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +23,28 @@ const fillTask = async (container) => {
 };
 
 describe("AddTodo recurrence", () => {
+  it("shows associated required-field errors without submitting", async () => {
+    const onNewItem = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<AddTodo onNewItem={onNewItem} />);
+
+    await user.click(screen.getByRole("button", { name: "Add Task" }));
+
+    const titleInput = screen.getByLabelText(/Task title/);
+    const dateInput = screen.getByLabelText(/Deadline/);
+    expect(screen.getByText("Enter a task title.")).toBeTruthy();
+    expect(screen.getByText("Choose a deadline.")).toBeTruthy();
+    expect(titleInput.getAttribute("aria-invalid")).toBe("true");
+    expect(dateInput.getAttribute("aria-invalid")).toBe("true");
+    expect(titleInput.getAttribute("aria-describedby")).toBe(
+      "new-task-title-error",
+    );
+    expect(dateInput.getAttribute("aria-describedby")).toBe(
+      "new-task-due-date-error",
+    );
+    expect(onNewItem).not.toHaveBeenCalled();
+  });
+
   it("creates a task without recurrence by default", async () => {
     const onNewItem = vi.fn().mockResolvedValue(true);
     const { container } = render(<AddTodo onNewItem={onNewItem} />);
@@ -32,7 +60,53 @@ describe("AddTodo recurrence", () => {
       category: "Personal",
       status: "Pending",
       recurrence: "None",
-    });
+    }, expect.any(Function));
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Task added successfully.",
+    );
+    expect(screen.getByLabelText(/Task title/).value).toBe("");
+    expect(screen.getByLabelText(/Deadline/).value).toBe("");
+  });
+
+  it("keeps entered values and shows feedback when creation fails", async () => {
+    const onNewItem = vi.fn().mockResolvedValue(false);
+    const { container } = render(<AddTodo onNewItem={onNewItem} />);
+    const user = userEvent.setup();
+
+    await fillTask(container);
+    await user.click(screen.getByRole("button", { name: "Add Task" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Task was not added.",
+    );
+    expect(screen.getByLabelText(/Task title/).value).toBe("Review project");
+    expect(screen.getByLabelText(/Deadline/).value).toBe("2026-12-31");
+  });
+
+  it("prevents duplicate submissions and shows a pending label", async () => {
+    let resolveSubmission;
+    const onNewItem = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveSubmission = resolve;
+        }),
+    );
+    const { container } = render(<AddTodo onNewItem={onNewItem} />);
+    const user = userEvent.setup();
+
+    await fillTask(container);
+    await user.click(screen.getByRole("button", { name: "Add Task" }));
+
+    const submitButton = screen.getByRole("button", { name: "Adding task..." });
+    expect(submitButton.disabled).toBe(true);
+    expect(onNewItem).toHaveBeenCalledTimes(1);
+
+    resolveSubmission(true);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Add Task" }).disabled,
+      ).toBe(false),
+    );
   });
 
   it.each([
@@ -61,6 +135,7 @@ describe("AddTodo recurrence", () => {
 
     expect(onNewItem).toHaveBeenCalledWith(
       expect.objectContaining({ recurrence }),
+      expect.any(Function),
     );
   });
 
@@ -80,6 +155,7 @@ describe("AddTodo recurrence", () => {
       expect.objectContaining({
         recurrence: { type: "Daily", interval: 1, unit: "days" },
       }),
+      expect.any(Function),
     );
   });
 });

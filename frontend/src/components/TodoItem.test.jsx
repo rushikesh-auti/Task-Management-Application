@@ -1,4 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -57,6 +63,93 @@ describe("TodoItem recurrence", () => {
     expect(screen.queryByText(/Repeats|Every/)).toBeNull();
   });
 
+  it("validates required edit fields and cancel discards invalid edits", async () => {
+    const onUpdateClick = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<TodoItem {...defaultProps} onUpdateClick={onUpdateClick} />);
+
+    await user.click(screen.getByTitle("Edit Task"));
+    await user.clear(screen.getByLabelText(/Task title/));
+    fireEvent.change(screen.getByLabelText(/Deadline/), {
+      target: { value: "" },
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByText("Enter a task title.")).toBeTruthy();
+    expect(screen.getByText("Choose a deadline.")).toBeTruthy();
+    expect(screen.getByLabelText(/Task title/).getAttribute("aria-describedby"))
+      .toBe("edit-task-title-error-task-1");
+    expect(onUpdateClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("heading", { name: "Review project" })).toBeTruthy();
+    expect(screen.queryByText("Enter a task title.")).toBeNull();
+  });
+
+  it("keeps the editor open and preserves values when an update fails", async () => {
+    const onUpdateClick = vi.fn().mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<TodoItem {...defaultProps} onUpdateClick={onUpdateClick} />);
+
+    await user.click(screen.getByTitle("Edit Task"));
+    await user.clear(screen.getByLabelText(/Task title/));
+    await user.type(screen.getByLabelText(/Task title/), "Updated project");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Changes were not saved.",
+    );
+    expect(screen.getByLabelText(/Task title/).value).toBe("Updated project");
+    expect(onUpdateClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a successful update after closing the editor", async () => {
+    const onUpdateClick = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<TodoItem {...defaultProps} onUpdateClick={onUpdateClick} />);
+
+    await user.click(screen.getByTitle("Edit Task"));
+    await user.clear(screen.getByLabelText(/Task title/));
+    await user.type(screen.getByLabelText(/Task title/), "Updated project");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Task updated successfully.",
+    );
+    expect(screen.queryByLabelText(/Task title/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Review project" })).toBeTruthy();
+    expect(onUpdateClick).toHaveBeenCalledWith(
+      "task-1",
+      expect.objectContaining({ task: "Updated project" }),
+      expect.any(Function),
+    );
+  });
+
+  it("prevents duplicate updates while saving", async () => {
+    let resolveUpdate;
+    const onUpdateClick = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    const user = userEvent.setup();
+    render(<TodoItem {...defaultProps} onUpdateClick={onUpdateClick} />);
+
+    await user.click(screen.getByTitle("Edit Task"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("button", { name: "Saving..." }).disabled).toBe(true);
+    expect(onUpdateClick).toHaveBeenCalledTimes(1);
+
+    resolveUpdate(true);
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "Task updated successfully.",
+      ),
+    );
+  });
+
   it("edits an existing recurrence interval and unit", async () => {
     const onUpdateClick = vi.fn().mockResolvedValue(true);
     const user = userEvent.setup();
@@ -84,6 +177,7 @@ describe("TodoItem recurrence", () => {
       expect.objectContaining({
         recurrence: { type: "Custom", interval: 3, unit: "months" },
       }),
+      expect.any(Function),
     );
   });
 
@@ -105,6 +199,7 @@ describe("TodoItem recurrence", () => {
     expect(onUpdateClick).toHaveBeenCalledWith(
       "task-1",
       expect.objectContaining({ recurrence: "None" }),
+      expect.any(Function),
     );
   });
 });
