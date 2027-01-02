@@ -118,6 +118,7 @@ function App() {
       .then((items) => {
         if (active) {
           setTodoItems(items);
+          setItemsError("");
         }
       })
       .catch((error) => {
@@ -127,7 +128,9 @@ function App() {
           setUser(null);
           return;
         }
-        setItemsError(error.message);
+        setItemsError(
+          "We couldn't load your tasks. Check your connection and try again.",
+        );
       })
       .finally(() => {
         if (active) setIsLoadingItems(false);
@@ -225,6 +228,11 @@ function App() {
     setItemsError("");
     setIsLoadingItems(true);
     setItemsLoadAttempt((attempt) => attempt + 1);
+  };
+
+  const retryItemLoad = () => {
+    if (isLoadingItems) return;
+    reloadItems();
   };
 
   const handleMarkCompleted = async (id) => {
@@ -574,48 +582,85 @@ function App() {
           </section>
         )}
 
-        <div className="mt-8">
-          {itemsError && (
-            <p
-              className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-              role="alert"
+        <section aria-label="Task results" className="mt-8">
+          {isLoadingItems && todoItems.length === 0 && !itemsError && (
+            <div
+              aria-label="Loading tasks"
+              className="mx-auto flex max-w-5xl items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-10 text-sm font-medium text-slate-600 shadow-sm"
+              role="status"
             >
-              Could not load tasks: {itemsError}{" "}
-              <button
-                className="font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2"
-                onClick={() => {
-                  setItemsError("");
-                  setIsLoadingItems(true);
-                  setItemsLoadAttempt((attempt) => attempt + 1);
-                }}
-                type="button"
-              >
-                Retry
-              </button>
+              <span
+                aria-hidden="true"
+                className="h-5 w-5 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600"
+              />
+              Loading your tasks...
+            </div>
+          )}
+
+          {isLoadingItems && todoItems.length > 0 && (
+            <p
+              className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600"
+              role="status"
+            >
+              <span
+                aria-hidden="true"
+                className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600"
+              />
+              Refreshing your tasks...
             </p>
           )}
-          {isLoadingItems && (
-            <p className="mb-4 text-sm text-slate-600">Loading tasks...</p>
-          )}
-          <WelcomeMessage todoItems={todoItems} />
 
-          {todoItems.length > 0 && visibleTodoItems.length === 0 ? (
-            <section className="mx-auto mt-8 flex max-w-5xl flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
-              <h2 className="text-xl font-semibold text-slate-900">
-                No matching tasks
+          {itemsError && (
+            <div
+              className={`rounded-2xl border border-red-200 bg-red-50 p-4 sm:p-5 ${
+                todoItems.length === 0 ? "mx-auto max-w-3xl text-center" : "mb-4"
+              }`}
+              role="alert"
+            >
+              <h2 className="font-semibold text-red-900">
+                Tasks could not be loaded
               </h2>
-              <p className="mt-2 text-sm text-slate-500">
-                Try changing your search or filters.
+              <p className="mt-1 text-sm leading-6 text-red-800">
+                {itemsError}
               </p>
               <button
-                className="mt-5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                onClick={clearTaskControls}
+                className="mt-4 rounded-xl border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-900 transition hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isLoadingItems}
+                onClick={retryItemLoad}
                 type="button"
               >
-                Clear search and filters
+                {isLoadingItems ? "Retrying..." : "Retry"}
               </button>
-            </section>
-          ) : (
+            </div>
+          )}
+
+          {!isLoadingItems && !itemsError && todoItems.length === 0 && (
+            <WelcomeMessage state="new" />
+          )}
+
+          {!isLoadingItems &&
+            !itemsError &&
+            todoItems.length > 0 &&
+            visibleTodoItems.length === 0 && (
+              <WelcomeMessage
+                dueDateFilter={dueDateFilter}
+                onClearDueDateFilter={() => setDueDateFilter("All")}
+                onClearFilters={clearTaskControls}
+                state={dueDateFilter !== "All" ? "due-date" : "matches"}
+              />
+            )}
+
+          {!isLoadingItems &&
+            !itemsError &&
+            visibleTodoItems.length > 0 &&
+            todoItems.every((item) => item.status === "Completed") &&
+            !searchQuery.trim() &&
+            statusFilter === "All" &&
+            priorityFilter === "All" &&
+            categoryFilter === "All" &&
+            dueDateFilter === "All" && <WelcomeMessage state="completed" />}
+
+          {visibleTodoItems.length > 0 && (
             <TodoItems
               todoItems={visibleTodoItems}
               todayKey={todayKey}
@@ -624,7 +669,7 @@ function App() {
               onUpdateClick={handleUpdateItem}
             />
           )}
-        </div>
+        </section>
       </div>
     </main>
   );
